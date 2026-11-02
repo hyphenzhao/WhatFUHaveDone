@@ -267,6 +267,21 @@ define('DB_PASS', 'your_password');
 
 ---
 
+## 📖 工作日记
+
+- 主页日历下方可按选中日期逐条记录文字，支持多行、编辑和确认删除；点击日历可查看或补记其他日期。
+- 每条显示原始记录时间，修改后标注“已编辑”。Ctrl / ⌘ + Enter 可快速保存一条。
+- 未提交文字和编辑草稿在当前页面切换日期时保留，刷新或关闭页面前请先保存。近期日期使用内存缓存，面板“刷新”可重新读取。
+- 日记独立保存，不依赖任务，也不会自动增加工作量。重复保存请求不会新增副本，多页面编辑冲突会保留输入并要求查看最新记录。
+- 新安装的 `schema.sql` 已包含日记表；已有安装在项目根目录执行一次：
+
+```bash
+php -r 'require "includes/db.php"; get_db()->exec(file_get_contents("migrations/014_work_diary.sql"));'
+```
+
+- 接口：`GET /api/diary?date=YYYY-MM-DD` 返回当天记录；`POST /api/diary` 接收 `entry_date`、`content` 和用于重试去重的 `client_token`（16–64 位字母、数字、连字符）；`PUT /api/diary/{id}` 接收 `content`、`version`；`DELETE /api/diary/{id}` 接收 `version`。读写均按当前登录用户隔离。
+- 验证：`php scripts/test_work_diary.php` 检查日期、权限、重复提交和编辑冲突；`node scripts/test_work_diary.cjs` 检查草稿、缓存和异步日期切换。均使用独立测试数据。
+
 ## 📧 邮箱功能配置
 
 邮箱功能通过 IMAP 收信、SMTP 发信，邮件与附件同步到本地数据库，由 AI 逐封分析（简明标题、摘要、优先级、相关度、需准备的材料），并在主页「今日邮件」面板按相关度/优先级展示。
@@ -344,6 +359,7 @@ mysql -uworklog -p worklog < migrations/002_mail_profile.sql
 | `tasks` / `task_people` / `task_tags` | 任务及关联 |
 | `work_logs` / `result_logs` / `plans` | 每日记录 |
 | `worklog_notes` | 工作量备注 |
+| `work_diary_entries` | 按用户和日期保存的独立工作日记 |
 | `calendar_meta` | 农历/节气/节假日缓存 |
 | `weather_cache` | 天气缓存 |
 | `user_profile` | 个人侧写（八字/目标/简历） |

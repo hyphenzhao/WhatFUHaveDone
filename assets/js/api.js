@@ -116,6 +116,13 @@ const API = {
     },
 
     // --- Work Logs ---
+    diary: {
+        list(date) { return API.get('/diary?date=' + encodeURIComponent(date)); },
+        add(date, content, token) { return API.post('/diary', {entry_date: date, content, client_token: token}); },
+        update(id, content, version) { return API.put('/diary/' + id, {content, version}); },
+        remove(id, version) { return API.delete('/diary/' + id, {version}); },
+    },
+
     worklogs: {
         toggle(taskId, date) { return API.post('/worklogs', { task_id: taskId, date }); },
         forDate(date) { return API.get(`/worklogs?date=${date}`); },

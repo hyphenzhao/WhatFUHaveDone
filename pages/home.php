@@ -54,6 +54,22 @@ $page_content = <<<HTML
     <div class="calendar-grid" id="calendarGrid"></div>
 </div>
 
+<!-- Work diary follows the selected calendar day -->
+<section class="work-diary" id="workDiary" aria-labelledby="diaryTitle">
+    <div class="diary-header">
+        <div class="diary-heading"><h3 id="diaryTitle">📖 工作日记</h3><span class="diary-count" id="diaryCount"></span></div>
+        <div class="diary-heading"><span class="diary-date" id="diaryDate"></span><button type="button" class="btn btn-ghost btn-sm" id="diaryRefresh" aria-label="刷新工作日记">刷新</button></div>
+    </div>
+    <p class="diary-subtitle">随手记录这一天的事情、想法和进展。点击上方日历，可查看或补记其他日期。</p>
+    <p class="diary-status" id="diaryStatus" role="status" aria-live="polite"></p>
+    <ol class="diary-entries" id="diaryEntries"><li class="diary-empty">正在读取日记…</li></ol>
+    <form class="diary-form" id="diaryForm">
+        <label for="diaryInput">记下一件事</label>
+        <textarea class="form-textarea diary-input" id="diaryInput" rows="3" maxlength="10000" placeholder="今天做了什么？有什么想法或需要记住的事…" aria-describedby="diaryFormHelp" autocomplete="off"></textarea>
+        <div class="diary-form-footer"><span class="diary-form-help" id="diaryFormHelp">每次添加保存为独立一条。Enter 换行，Ctrl / ⌘ + Enter 保存。</span><span class="diary-char-count" id="diaryCharCount">0 / 10000</span><button type="submit" class="btn btn-primary" id="diaryAdd" disabled>＋ 添加一条</button></div>
+    </form>
+</section>
+
 <!-- BaZi Time Pillars -->
 <div class="bazi-pillars-section" id="baziPillarsSection">
     <div class="bazi-pillars-header" onclick="document.getElementById('baziPillarsBody').classList.toggle('collapsed'); this.querySelector('.toggle-arrow').classList.toggle('rotated')">

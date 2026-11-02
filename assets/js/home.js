@@ -1006,6 +1006,7 @@ async function loadDailyStatus(date) {
     renderAlmanac(date);
     renderBaziPillars(date);
     loadDailyMail(date);
+    if (typeof WorkDiary !== 'undefined') WorkDiary.selectDate(date);
 
     try {
         const res = await DayCache.fetch('stats:' + date, () => API.stats.daily(date));

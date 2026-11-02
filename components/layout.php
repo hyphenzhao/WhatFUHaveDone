@@ -20,6 +20,9 @@ app_begin_html();
          An empty base path leaves this markup unchanged. -->
     <link rel="stylesheet" href="/assets/css/app.css?v=<?= $asset_ver ?>">
     <link rel="stylesheet" href="/assets/css/mail.css?v=<?= $asset_ver ?>">
+    <?php if ($current_page === 'home'): ?>
+    <link rel="stylesheet" href="/assets/css/work-diary.css?v=<?= $asset_ver ?>">
+    <?php endif; ?>
     <!-- Loaded last: contains ONLY max-width media queries (+ one 900–1279 block),
          so it cannot affect the ≥1280px desktop. Delete this line to roll back. -->
     <link rel="stylesheet" href="/assets/css/mobile.css?v=<?= $asset_ver ?>">
@@ -191,6 +194,7 @@ app_begin_html();
     <script src="/assets/js/lunar.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/task-card.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/calendar.js?v=<?= $asset_ver ?>"></script>
+    <script src="/assets/js/work-diary.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/home.js?v=<?= $asset_ver ?>"></script>
     <?php elseif ($current_page === 'mail'): ?>
     <script src="/assets/js/mail.js?v=<?= $asset_ver ?>"></script>

@@ -112,6 +112,8 @@ const API = {
         get(id) { return API.get(`/tasks/${id}`); },
         create(data) { return API.post('/tasks', data); },
         update(id, data) { return API.put(`/tasks/${id}`, data); },
+        snooze(id, days, hours) { return API.post(`/tasks/${id}/snooze`, { days, hours }); },
+        ignore(id) { return API.post(`/tasks/${id}/ignore`, {}); },
         remove(id) { return API.delete(`/tasks/${id}`); },
     },
 

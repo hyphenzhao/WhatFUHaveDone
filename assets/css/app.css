@@ -1810,3 +1810,102 @@ input, select, textarea { font-family: inherit; font-size: inherit; }
 
 /* ===== AI step notices (e.g. profile memory updates) ===== */
 .ai-step-notice { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:10px; font-size:0.74rem; background:#ede9fe; color:#5b21b6; }
+
+/* ===== Routine tasks (category badge, red due counter, title actions, schedule form) ===== */
+.task-type-badge.task-type-routine { background: #ede9fe; color: #5b21b6; }
+.task-section-header .section-title { display: inline-flex; align-items: center; gap: 5px; }
+.routine-due-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.task-card-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.task-card-header-row .task-card-name {
+    margin-bottom: 0;
+    flex: 1;
+    min-width: 0;
+    padding-right: 0;
+}
+.task-card-routine-due { border-left: 3px solid #ef4444; }
+.routine-due-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.btn-routine-action {
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--transition), border-color var(--transition), opacity var(--transition);
+}
+.btn-routine-snooze { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
+.btn-routine-snooze:hover { background: #fef3c7; }
+.btn-routine-ignore { background: var(--color-bg); color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+.btn-routine-ignore:hover { background: #e5e7eb; color: var(--color-text); }
+.btn-routine-action:disabled { opacity: 0.55; cursor: wait; }
+.routine-meta { font-size: 0.72rem; color: var(--color-text-secondary); margin-bottom: 6px; line-height: 1.35; }
+.routine-meta-due { color: #dc2626; font-weight: 600; }
+.routine-meta-snoozed { color: #b45309; }
+.routine-table-meta {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 0.72rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+.routine-table-meta.is-due { color: #dc2626; font-weight: 600; }
+.routine-config-box {
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    margin-bottom: 12px;
+}
+.routine-wd-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.routine-wd-chip {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+.routine-wd-chip:hover { border-color: var(--color-primary); }
+.routine-wd-chip.selected {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+    font-weight: 600;
+}
+.routine-snooze-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.routine-snooze-preview {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    background: var(--color-bg);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+}
+.routine-snooze-preview.is-error { color: #dc2626; background: #fef2f2; }

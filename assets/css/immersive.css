@@ -176,3 +176,13 @@ button { font-family: inherit; cursor: pointer; }
 .im-task-section .task-section-header { color: var(--im-text-secondary); margin-top: 12px; border-top: 1px solid var(--im-border); }
 .im-task-section .task-section-header:hover, .im-task-section .section-count { background: var(--im-bg); }
 .im-task-section .task-stage-badge { background: var(--im-bg); color: var(--im-text-secondary); }
+.im-card-header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.im-card-header-row .im-card-name { flex: 1; min-width: 0; }
+.im-card-routine-due { border-left: 3px solid #ef4444; }
+.im-card .btn-routine-snooze { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(252, 211, 77, 0.45); }
+.im-card .btn-routine-snooze:hover { background: rgba(245, 158, 11, 0.28); }
+.im-card .btn-routine-ignore { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
+.im-card .btn-routine-ignore:hover { background: rgba(148, 163, 184, 0.26); color: #fff; }
+.im-card .routine-meta { color: var(--im-text-secondary); margin: 3px 0 4px; }
+.im-card .routine-meta-due { color: #f87171; }
+.im-card .routine-meta-snoozed { color: #fbbf24; }

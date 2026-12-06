@@ -33,10 +33,17 @@ const TaskCard = {
 
         const noteHtml = latestNote ? `<div class="task-card-note">📝 ${escapeHtml(latestNote)}</div>` : '';
         const deadlineHtml = getDeadlineBadge(task.deadline);
+        const routineDue = typeof RoutineUI !== 'undefined' && RoutineUI.isDue(task);
+        const routineTitleActions = routineDue ? RoutineUI.renderTitleActions(task) : '';
+        const routineMetaHtml = typeof RoutineUI !== 'undefined' ? RoutineUI.renderCardMeta(task) : '';
 
         return `
-            <div class="task-card" data-task-id="${task.id}" data-stage="${stage}">
-                <div class="task-card-name">${terms.length ? `<button type="button" class="task-search-open" onclick="TaskDetail.open(${task.id})" title="查看任务详情">${text(task.name)}</button>` : text(task.name)} ${taskTypeBadge(task)}${options.showStage ? ' ' + taskStageBadge(task) : ''}${task.location ? ' <span class="task-location">📍 ' + text(task.location) + '</span>' : ''}</div>
+            <div class="task-card${routineDue ? ' task-card-routine-due' : ''}" data-task-id="${task.id}" data-stage="${stage}">
+                <div class="task-card-header-row">
+                    <div class="task-card-name">${terms.length ? `<button type="button" class="task-search-open" onclick="TaskDetail.open(${task.id})" title="查看任务详情">${text(task.name)}</button>` : text(task.name)} ${taskTypeBadge(task)}${options.showStage ? ' ' + taskStageBadge(task) : ''}${task.location ? ' <span class="task-location">📍 ' + text(task.location) + '</span>' : ''}</div>
+                    ${routineTitleActions}
+                </div>
+                ${routineMetaHtml}
                 <div class="task-card-tags"><span class="task-tags-left">${tagsHtml}</span><span class="task-tags-right">${deadlineHtml}</span></div>
                 ${terms.length ? TaskSearch.context(task, terms) : ''}
                 ${task.stage_number > 1 ? `<div style="font-size:0.7rem;color:var(--color-text-secondary);margin-bottom:4px;">阶段 ${task.stage_number}${task.stage_changed_at ? ' · ' + timeAgo(task.stage_changed_at) : ''}</div>` : ''}
@@ -146,7 +153,9 @@ const TaskCard = {
             const res = await API.worklogs.toggle(taskId, date);
             // Refresh the right panel and daily status
             if (typeof refreshAll === 'function') await refreshAll();
-            Toast.success(res.data.active ? '已记录工作量 +1' : '已取消工作量');
+            Toast.success(res.data.active
+                ? (res.data.routine_cleared ? '已记录工作量 +1，本次提醒已消除' : '已记录工作量 +1')
+                : (res.data.routine_restored ? '已取消工作量，提醒已恢复' : '已取消工作量'));
         } catch (e) {
             Toast.error('操作失败: ' + e.message);
         }

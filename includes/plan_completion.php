@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/routine_tasks.php';
+
 /** Complete one plan atomically, preserving any existing work log and its notes. */
 function complete_plan(PDO $db, int $uid, int $planId, ?DateTimeImmutable $autoNow = null): ?array {
     $db->beginTransaction();
@@ -36,6 +38,9 @@ function complete_plan(PDO $db, int $uid, int $planId, ?DateTimeImmutable $autoN
             $note='已按计划执行'.($time !== '' ? '（'.$time.'）' : '');
             $db->prepare('INSERT INTO worklog_notes (worklog_id,content) VALUES (?,?)')->execute([$logId,$note]);
             $db->prepare('UPDATE plans SET is_completed=1,completed_at=? WHERE id=?')->execute([$finishedAt,$planId]);
+            if ($task['task_type'] === 'routine') {
+                routine_on_worklog_added_locked($db, $task, (string)$plan['planned_date']);
+            }
             if ($task['task_type'] === 'meeting' && !$task['archived'] && in_array($task['stage'], ['in_progress','stage_complete'], true)) {
                 $pending=$db->prepare('SELECT 1 FROM plans WHERE task_id=? AND is_completed=0 AND planned_date>=? LIMIT 1 FOR UPDATE');
                 $pending->execute([$task['id'],$task['meeting_auto_from']]);

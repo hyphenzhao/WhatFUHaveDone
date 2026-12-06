@@ -92,8 +92,16 @@ CREATE TABLE IF NOT EXISTS tasks (
     user_id INT NOT NULL,
     name VARCHAR(255) NOT NULL,
     description TEXT,
-    task_type ENUM('general','meeting') NOT NULL DEFAULT 'general',
+    task_type ENUM('general','meeting','routine') NOT NULL DEFAULT 'general',
     meeting_auto_from DATE NULL,
+    routine_freq ENUM('none','daily','weekly','monthly') NOT NULL DEFAULT 'none',
+    routine_time VARCHAR(5) NULL DEFAULT NULL,
+    routine_weekdays VARCHAR(20) NULL DEFAULT NULL,
+    routine_month_day TINYINT UNSIGNED NULL DEFAULT NULL,
+    routine_next_due_at DATETIME NULL DEFAULT NULL,
+    routine_snoozed_until DATETIME NULL DEFAULT NULL,
+    routine_cleared_log_date DATE NULL DEFAULT NULL,
+    routine_cleared_prev_due DATETIME NULL DEFAULT NULL,
     stage ENUM('in_progress', 'stage_complete', 'completed', 'failed') DEFAULT 'in_progress',
     stage_number INT DEFAULT 1,
     priority INT DEFAULT 0,
@@ -107,6 +115,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_tasks_user (user_id),
+    KEY idx_tasks_routine_due (user_id, task_type, archived, stage, routine_freq, routine_next_due_at),
     CONSTRAINT fk_tasks_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

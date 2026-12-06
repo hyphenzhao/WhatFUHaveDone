@@ -203,15 +203,18 @@ const IM = {
     async loadTasks() {
         const el = document.getElementById('imContent');
         try {
-            const [dailyRes, tasksRes, meetingsRes, wlRes] = await Promise.all([
+            const [dailyRes, tasksRes, routinesRes, meetingsRes, wlRes] = await Promise.all([
                 API.stats.daily(this.date),
                 API.get('/tasks?archived=0&stage=in_progress&task_type=general'),
+                API.get('/tasks?archived=0&stage=in_progress&task_type=routine'),
                 API.get('/tasks?archived=0&stage=in_progress&task_type=meeting'),
                 API.worklogs.forDate(this.date),
             ]);
             const daily = dailyRes.data || {};
             const inProgress = tasksRes.data || [];
+            const routines = routinesRes.data || [];
             const meetings = meetingsRes.data || [];
+            if (typeof RoutineUI !== 'undefined') RoutineUI.syncServerNow(routines);
             const wlTaskIds = new Set((wlRes.data||[]).map(w => w.task_id));
             const wlNotes = {};
             try {
@@ -232,8 +235,15 @@ const IM = {
                 const deadlineHtml = typeof getDeadlineBadge !== 'undefined' ? getDeadlineBadge(t.deadline) : '';
                 const dur = t.duration || '';
                 const durHtml = showWorklog ? `<span class="im-dur-tag" onclick="showDurPicker(${(t.work_log_id||0)},'${escapeHtml(dur)}')">${dur?'⏱️ '+escapeHtml(dur):'⏱️ 耗时'}</span>` : '';
-                return `<div class="im-card">
-                    <div class="im-card-name">${historyTitle(t)}${showStage ? ' ' + taskStageBadge(t) : ''}${t.location?" 📍 "+escapeHtml(t.location):""}${deadlineHtml}</div>
+                const routineDue = showWorklog && typeof RoutineUI !== 'undefined' && RoutineUI.isDue(t);
+                const routineActions = routineDue ? RoutineUI.renderTitleActions(t) : '';
+                const routineMeta = showWorklog && typeof RoutineUI !== 'undefined' ? RoutineUI.renderCardMeta(t) : '';
+                return `<div class="im-card${routineDue ? ' im-card-routine-due' : ''}">
+                    <div class="im-card-header-row">
+                        <div class="im-card-name">${historyTitle(t)}${showStage ? ' ' + taskStageBadge(t) : ''}${t.location?" 📍 "+escapeHtml(t.location):""}${deadlineHtml}</div>
+                        ${routineActions}
+                    </div>
+                    ${routineMeta}
                     <div class="im-card-tags">${tags}</div>
                     ${durHtml}
                     ${wlLogBtn}
@@ -309,9 +319,19 @@ const IM = {
             } else {
                 inProgress.forEach(t => { html += renderCard(t, true); });
             }
+            const routineFolded = isTaskSectionCollapsed('im-routine');
+            const routineDueCount = typeof RoutineUI !== 'undefined' ? routines.filter(t => RoutineUI.isDue(t)).length : 0;
+            const sortedRoutines = routineDueCount > 0
+                ? [...routines].sort((a, b) => Number(RoutineUI.isDue(b)) - Number(RoutineUI.isDue(a)))
+                : routines;
+            const routineBadge = typeof RoutineUI !== 'undefined' ? RoutineUI.renderDueBadge(routineDueCount) : '';
+            html += `<div class="task-section im-task-section${routineFolded ? ' collapsed' : ''}" data-task-section="im-routine">
+                <button type="button" class="task-section-header" onclick="toggleSection(this)" aria-expanded="${!routineFolded}" aria-controls="task-list-im-routine"><span class="toggle-arrow">▼</span><span class="section-title">🔁 常规性任务${routineBadge}</span><span class="section-count">${routines.length}</span></button>
+                <div class="task-list" id="task-list-im-routine">${sortedRoutines.map(t => renderCard(t, true)).join('') || '<div class="im-empty">暂无常规性任务</div>'}</div>
+                </div>`;
             const folded = isTaskSectionCollapsed('im-meeting');
             html += `<div class="task-section im-task-section${folded ? ' collapsed' : ''}" data-task-section="im-meeting">
-                <button type="button" class="task-section-header" onclick="toggleSection(this)" aria-expanded="${!folded}" aria-controls="task-list-im-meeting"><span class="toggle-arrow">▼</span><span>📅 会议</span><span class="section-count">${meetings.length}</span></button>
+                <button type="button" class="task-section-header" onclick="toggleSection(this)" aria-expanded="${!folded}" aria-controls="task-list-im-meeting"><span class="toggle-arrow">▼</span><span class="section-title">📅 会议</span><span class="section-count">${meetings.length}</span></button>
                 <div class="task-list" id="task-list-im-meeting">${meetings.map(t => renderCard(t, true, true)).join('') || '<div class="im-empty">暂无会议</div>'}</div>
                 </div></div>`;
             el.innerHTML = html;

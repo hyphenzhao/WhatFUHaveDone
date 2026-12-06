@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/response.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/attachments_util.php';
+require_once __DIR__ . '/../includes/routine_tasks.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 $method = get_method();
@@ -86,11 +87,14 @@ if ($method === 'POST') {
         // Remove (toggle off)
         purge_worklog_note_attachments($db, [$existing['id']]);
         $db->prepare('DELETE FROM work_logs WHERE id = ?')->execute([$existing['id']]);
-        json_success(['active' => false, 'task_id' => $task_id, 'date' => $date], 'Work log removed');
+        $restored = routine_on_worklog_removed($db, $uid, $task_id, $date);
+        json_success(['active' => false, 'task_id' => $task_id, 'date' => $date, 'routine_restored' => $restored], 'Work log removed');
     } else {
         // Add (toggle on)
         $db->prepare('INSERT INTO work_logs (task_id, log_date) VALUES (?, ?)')->execute([$task_id, $date]);
-        json_success(['active' => true, 'task_id' => $task_id, 'date' => $date, 'id' => (int)$db->lastInsertId()], 'Work log added');
+        $newId = (int)$db->lastInsertId();
+        $cleared = routine_on_worklog_added($db, $uid, $task_id, $date);
+        json_success(['active' => true, 'task_id' => $task_id, 'date' => $date, 'id' => $newId, 'routine_cleared' => $cleared], 'Work log added');
     }
 }
 
@@ -99,11 +103,13 @@ if ($method === 'DELETE') {
     $parts = get_path_parts();
     $id = isset($parts[2]) ? (int)$parts[2] : 0;
     if ($id) {
-        $chk = $db->prepare('SELECT wl.id FROM work_logs wl JOIN tasks t ON wl.task_id = t.id WHERE wl.id = ? AND t.user_id = ?');
+        $chk = $db->prepare('SELECT wl.id, wl.task_id, wl.log_date FROM work_logs wl JOIN tasks t ON wl.task_id = t.id WHERE wl.id = ? AND t.user_id = ?');
         $chk->execute([$id, $uid]);
-        if (!$chk->fetchColumn()) json_error('Not found', 404);
+        $wlRow = $chk->fetch();
+        if (!$wlRow) json_error('Not found', 404);
         purge_worklog_note_attachments($db, [$id]);
         $db->prepare('DELETE FROM work_logs WHERE id = ?')->execute([$id]);
+        routine_on_worklog_removed($db, $uid, (int)$wlRow['task_id'], (string)$wlRow['log_date']);
         json_success(null, 'Work log removed');
     }
 
@@ -117,6 +123,7 @@ if ($method === 'DELETE') {
         $sel->execute([$task_id, $date]);
         purge_worklog_note_attachments($db, array_column($sel->fetchAll(), 'id'));
         $db->prepare('DELETE FROM work_logs WHERE task_id = ? AND log_date = ?')->execute([$task_id, $date]);
+        routine_on_worklog_removed($db, $uid, $task_id, $date);
         json_success(null, 'Work log removed');
     }
     json_error('id or task_id+date required');

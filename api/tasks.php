@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/response.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/attachments_util.php';
 require_once __DIR__ . '/../includes/meeting_tasks.php';
+require_once __DIR__ . '/../includes/routine_tasks.php';
 
 require_once __DIR__ . '/../includes/auth.php';
 
@@ -53,6 +54,7 @@ function get_task_full(PDO $db, int $id, int $uid): ?array {
     $stmt->execute([$id]);
     $task['results'] = $stmt->fetchAll();
 
+    routine_enrich_task($task);
     return $task;
 }
 
@@ -82,6 +84,7 @@ if ($method === 'GET') {
         $stmt = $db->prepare($sql);
         $stmt->execute($params);
         $tasks = $stmt->fetchAll();
+        $now = routine_now();
         foreach ($tasks as &$t) {
             $stmtP = $db->prepare('SELECT p.* FROM people p JOIN task_people tp ON p.id = tp.people_id WHERE tp.task_id = ?');
             $stmtP->execute([$t['id']]);
@@ -92,9 +95,37 @@ if ($method === 'GET') {
             $stmt3 = $db->prepare('SELECT r.* FROM results r JOIN task_results tr ON r.id = tr.result_id WHERE tr.task_id = ?');
             $stmt3->execute([$t['id']]);
             $t['results'] = $stmt3->fetchAll();
+            routine_enrich_task($t, $now);
         }
+        unset($t);
         json_success($tasks);
     }
+}
+
+// POST /api/tasks/{id}/snooze — postpone current routine occurrence
+if ($method === 'POST' && ($parts[2] ?? '') !== '' && ($parts[3] ?? '') === 'snooze') {
+    $id = (int)$parts[2];
+    if (!$id) json_error('ID required');
+    $data = get_json_input();
+    $rawDays = $data['days'] ?? 0;
+    $rawHours = $data['hours'] ?? 0;
+    if (is_bool($rawDays) || is_bool($rawHours)
+        || filter_var((string)$rawDays, FILTER_VALIDATE_INT) === false
+        || filter_var((string)$rawHours, FILTER_VALIDATE_INT) === false) {
+        json_error('延期天数和小时数需为整数');
+    }
+    $res = routine_snooze_task($db, $uid, $id, (int)$rawDays, (int)$rawHours);
+    if (!$res['ok']) json_error($res['error'], (int)($res['status'] ?? 400));
+    json_success(get_task_full($db, $id, $uid), '已延期至 ' . substr($res['snoozed_until'], 5, 11));
+}
+
+// POST /api/tasks/{id}/ignore — ignore current routine occurrence
+if ($method === 'POST' && ($parts[2] ?? '') !== '' && ($parts[3] ?? '') === 'ignore') {
+    $id = (int)$parts[2];
+    if (!$id) json_error('ID required');
+    $res = routine_ignore_task($db, $uid, $id);
+    if (!$res['ok']) json_error($res['error'], (int)($res['status'] ?? 400));
+    json_success(get_task_full($db, $id, $uid), '已忽略本次提醒');
 }
 
 // POST /api/tasks — create
@@ -104,6 +135,9 @@ if ($method === 'POST') {
     if (!$name) json_error('Name is required');
     $taskType = optional_string($data, 'task_type', 'general');
     if (!task_type_valid($taskType)) json_error('任务分类无效');
+    $routine = routine_prepare_fields(array_merge($data, ['task_type' => $taskType]), null);
+    if (!$routine['ok']) json_error($routine['error']);
+    $rf = $routine['fields'];
 
     $imp = optional_int($data, 'importance', 3);
     $nec = optional_int($data, 'necessity', 3);
@@ -114,8 +148,14 @@ if ($method === 'POST') {
         $stmt->execute([$uid]);
         $pri = (int)$stmt->fetch()['next_pri'];
     }
-    $stmt = $db->prepare('INSERT INTO tasks (user_id, name, description, stage, stage_number, priority, importance, necessity, deadline, location, task_type, meeting_auto_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->execute([$uid, $name, optional_string($data, 'description'), optional_string($data, 'stage', 'in_progress'), optional_int($data, 'stage_number', 1), $pri, $imp, $nec, optional_string($data, 'deadline'), optional_string($data, 'location'), $taskType, $taskType === 'meeting' ? today() : null]);
+    $stmt = $db->prepare('INSERT INTO tasks (user_id, name, description, stage, stage_number, priority, importance, necessity, deadline, location, task_type, meeting_auto_from, routine_freq, routine_time, routine_weekdays, routine_month_day, routine_next_due_at, routine_snoozed_until, routine_cleared_log_date, routine_cleared_prev_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute([
+        $uid, $name, optional_string($data, 'description'), optional_string($data, 'stage', 'in_progress'),
+        optional_int($data, 'stage_number', 1), $pri, $imp, $nec, optional_string($data, 'deadline'),
+        optional_string($data, 'location'), $taskType, $taskType === 'meeting' ? today() : null,
+        $rf['routine_freq'], $rf['routine_time'], $rf['routine_weekdays'], $rf['routine_month_day'],
+        $rf['routine_next_due_at'], $rf['routine_snoozed_until'], $rf['routine_cleared_log_date'], $rf['routine_cleared_prev_due']
+    ]);
     $id = $db->lastInsertId();
 
     if (isset($data['people_ids'])) attach_people($db, $id, optional_array($data, 'people_ids'));
@@ -173,6 +213,11 @@ if ($method === 'PUT') {
     $id = isset($parts[2]) ? (int)$parts[2] : 0;
     if (!$id) json_error('ID required');
 
+    $curStmt = $db->prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?');
+    $curStmt->execute([$id, $uid]);
+    $existing = $curStmt->fetch();
+    if (!$existing) json_error('Not found', 404);
+
     $data = get_json_input();
     $fields = [];
     $params = [];
@@ -180,7 +225,7 @@ if ($method === 'PUT') {
     foreach (['name', 'description', 'stage', 'stage_number', 'archived', 'priority', 'importance', 'necessity', 'deadline', 'location', 'task_type'] as $f) {
         if (array_key_exists($f, $data)) {
             $fields[] = "$f = ?";
-if (in_array($f, ['stage_number', 'priority', 'importance', 'necessity'])) $params[] = optional_int($data, $f, $f === 'stage_number' ? 1 : 3);
+            if (in_array($f, ['stage_number', 'priority', 'importance', 'necessity'])) $params[] = optional_int($data, $f, $f === 'stage_number' ? 1 : 3);
             elseif ($f === 'archived') $params[] = (int)$data[$f];
             else $params[] = optional_string($data, $f, $f === 'stage' ? 'in_progress' : '');
         }
@@ -188,6 +233,21 @@ if (in_array($f, ['stage_number', 'priority', 'importance', 'necessity'])) $para
     if (array_key_exists('task_type', $data)) {
         $fields[] = "meeting_auto_from = CASE WHEN ?='meeting' THEN COALESCE(meeting_auto_from,CURDATE()) ELSE NULL END";
         $params[] = $data['task_type'];
+    }
+    $routineTouched = array_key_exists('task_type', $data)
+        || array_key_exists('routine_freq', $data)
+        || array_key_exists('routine_time', $data)
+        || array_key_exists('routine_weekdays', $data)
+        || array_key_exists('routine_month_day', $data)
+        || array_key_exists('stage', $data)
+        || array_key_exists('archived', $data);
+    if ($routineTouched) {
+        $routine = routine_prepare_fields($data, $existing);
+        if (!$routine['ok']) json_error($routine['error']);
+        foreach ($routine['fields'] as $col => $val) {
+            $fields[] = "$col = ?";
+            $params[] = $val;
+        }
     }
     if ($fields) {
         if (array_key_exists('stage', $data)) {

@@ -631,7 +631,16 @@ const AiChat = {
     _fmtArgs(name, args) {
         const p = [];
         if (args.name) p.push(`名称: ${escapeHtml(args.name)}`);
-        if (args.task_type) p.push(`分类: ${args.task_type === 'meeting' ? '会议（结束后自动完成）' : '一般任务'}`);
+        if (args.task_type) {
+            const tm = { meeting: '会议（结束后自动完成）', routine: '常规性任务', general: '一般任务' };
+            p.push(`分类: ${tm[args.task_type] || escapeHtml(args.task_type)}`);
+        }
+        if (args.routine_freq) {
+            const sched = typeof RoutineUI !== 'undefined'
+                ? RoutineUI.formatSchedule({ task_type: 'routine', routine_freq: args.routine_freq, routine_time: args.routine_time, routine_weekdays: args.routine_weekdays, routine_month_day: args.routine_month_day })
+                : '';
+            p.push(`提醒周期: ${args.routine_freq === 'none' ? '不设置周期' : escapeHtml(sched || args.routine_freq)}`);
+        }
         if (args.description) p.push(`描述: ${escapeHtml(args.description)}`);
         if (args.stage) { const m={in_progress:'进行中',stage_complete:'阶段性完成',completed:'已完成',failed:'失败/放弃'}; p.push(`阶段: ${m[args.stage]||args.stage}`); }
         if (args.archived !== undefined) p.push(`归档: ${args.archived?'是':'否'}`);

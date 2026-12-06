@@ -11,6 +11,7 @@ $page_content = <<<HTML
         <select class="form-select" id="typeFilter" style="width:auto;">
             <option value="all">全部分类</option>
             <option value="general">一般任务</option>
+            <option value="routine">常规性任务</option>
             <option value="meeting">会议</option>
         </select>
         <select class="form-select" id="stageFilter" style="width:auto;">

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/response.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/ai_client.php';
 require_once __DIR__ . '/../includes/mail/TaskMailMatcher.php';
+require_once __DIR__ . '/../includes/routine_tasks.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 $method = get_method();
@@ -75,6 +76,7 @@ if ($method === 'GET' && $sub === '') {
         ];
     } catch (Throwable $e) { /* leave unavailable */ }
 
+    routine_enrich_task($task);
     json_success($task);
 }
 

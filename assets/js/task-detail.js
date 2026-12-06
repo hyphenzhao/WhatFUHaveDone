@@ -29,6 +29,16 @@ const TaskDetail = {
         const people = (t.people || []).map(p => `<span class="td-chip">👤 ${escapeHtml(p.name)}${p.relationship ? '（' + escapeHtml(p.relationship) + '）' : ''}</span>`).join(' ');
         const results = (t.results || []).map(r => `<span class="td-chip">🏆 ${escapeHtml(r.name)}${r.level ? ' · ' + escapeHtml(r.level) : ''}</span>`).join(' ');
         const deadline = t.deadline ? (typeof getDeadlineBadge === 'function' ? getDeadlineBadge(t.deadline) : escapeHtml(t.deadline)) : '';
+        const routineRow = typeof RoutineUI !== 'undefined' && t.task_type === 'routine'
+            ? (() => {
+                const sched = RoutineUI.formatSchedule(t);
+                if (!sched) return '<div class="td-row"><span class="td-label">周期</span><div><span class="td-muted">未设置周期（仅归类，不提醒）</span></div></div>';
+                const status = RoutineUI.isDue(t) ? ' · <strong style="color:#dc2626;">当前待处理</strong>'
+                    : (RoutineUI.isSnoozed(t) ? ` · 已延期至 ${escapeHtml(RoutineUI.formatShortDateTime(t.routine_snoozed_until))}`
+                        : (t.routine_next_due_at ? ` · 下次提醒 ${escapeHtml(RoutineUI.formatShortDateTime(t.routine_next_due_at))}` : ''));
+                return `<div class="td-row"><span class="td-label">周期</span><div>🔁 ${escapeHtml(sched)}${status}</div></div>`;
+            })()
+            : '';
         const s = t.work_log_stats || {};
         const plans = (t.plans || []).map(p => `<span class="td-chip">${Number(p.is_completed) ? '✓ 已完成' : '📅'} ${escapeHtml(p.planned_date)}${p.plan_time ? ' ' + escapeHtml(p.plan_time) + (p.plan_end_time ? '-' + escapeHtml(p.plan_end_time) : '') : ''}</span>`).join(' ');
         const resultLogs = (t.result_logs || []).map(r => `<span class="td-chip">🏆 ${escapeHtml(r.log_date)} ${escapeHtml(r.name)}</span>`).join(' ');
@@ -42,6 +52,7 @@ const TaskDetail = {
             ${t.location ? `<span>📍 ${escapeHtml(t.location)}</span>` : ''}
         </div>
         ${t.description ? `<div class="td-desc">${escapeHtml(t.description)}</div>` : ''}
+        ${routineRow}
         ${tags ? `<div class="td-row"><span class="td-label">标签</span><div>${tags}</div></div>` : ''}
         ${people ? `<div class="td-row"><span class="td-label">人物</span><div>${people}</div></div>` : ''}
         ${results ? `<div class="td-row"><span class="td-label">成果</span><div>${results}</div></div>` : ''}

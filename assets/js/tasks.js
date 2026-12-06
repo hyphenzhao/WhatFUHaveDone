@@ -50,6 +50,7 @@ async function loadTasks() {
         ]);
         if (version !== taskLoadVersion) return;
         allTasksData = { active: active.data || [], archived: archived.data || [] };
+        if (typeof RoutineUI !== 'undefined') RoutineUI.syncServerNow(allTasksData.active);
         renderTasks();
     } catch (e) {
         if (version !== taskLoadVersion) return;
@@ -105,7 +106,9 @@ function renderTasksTable(tasks, tbodyId, isArchived) {
         const peopleNames = (t.people || []).map(p => text(p.name)).join(', ') || '-';
         const tagSpans = (t.tags || []).map(tg => `<span class="task-card-tag" style="background:${escapeHtml(tg.color)}">${text(tg.name)}</span>`).join(' ') || '-';
         const taskNameAttr = escapeHtml(t.name).replace(/"/g, '&quot;');
-        const title = `<div class="task-table-title"><button type="button" class="task-search-open" onclick="TaskDetail.open(${t.id})" title="查看任务详情">${text(t.name)}</button> ${taskTypeBadge(t)}${TaskSearch.context(t, terms)}</div>`;
+        const routineInfo = typeof RoutineUI !== 'undefined' && t.task_type === 'routine' && t.routine_freq && t.routine_freq !== 'none'
+            ? `<span class="routine-table-meta${RoutineUI.isDue(t) ? ' is-due' : ''}">${RoutineUI.isDue(t) ? '🔔 待处理 · ' : '🔁 '}${escapeHtml(RoutineUI.formatSchedule(t))}</span>` : '';
+        const title = `<div class="task-table-title"><button type="button" class="task-search-open" onclick="TaskDetail.open(${t.id})" title="查看任务详情">${text(t.name)}</button> ${taskTypeBadge(t)}${routineInfo}${TaskSearch.context(t, terms)}</div>`;
         if (isArchived) return `<tr data-id="${t.id}"><td>${title}</td><td>${STAGE_LABELS[t.stage] || escapeHtml(t.stage)}</td><td>${t.stage_number}</td><td><div class="table-actions"><button class="btn btn-outline btn-sm" onclick="restoreTask(${t.id})">恢复</button><button class="btn btn-danger btn-sm" onclick="deleteTask(${t.id})">删除</button></div></td></tr>`;
         return `<tr data-id="${t.id}" class="${isPrioritySort?'draggable':''}">
             <td><div class="task-table-name">${isPrioritySort ? `<span class="drag-handle task-drag-handle" draggable="true" role="button" tabindex="0" aria-label="拖动调整 ${taskNameAttr} 的优先级" title="拖动调整顺序，或聚焦后按上下方向键">⋮⋮</span>` : ''}${title}</div></td>
@@ -224,7 +227,7 @@ async function showTaskModal(taskId = null) {
         title: task ? '编辑任务' : '新建任务',
         body: `<div class="form-group"><label>任务名称 *</label><input class="form-input" id="taskName" value="${escapeHtml(task?.name||'')}"></div>
             <div class="form-group"><label>描述</label><textarea class="form-textarea" id="taskDesc">${escapeHtml(task?.description||'')}</textarea></div>
-            <div class="form-group"><label>任务分类</label><select class="form-select" id="taskType"><option value="general" ${task?.task_type!=='meeting'?'selected':''}>一般任务</option><option value="meeting" ${task?.task_type==='meeting'?'selected':''}>会议</option></select><small class="task-type-hint">会议计划结束后自动完成；未填结束时间则在当天结束后完成。</small></div>
+            ${typeof RoutineUI !== 'undefined' ? RoutineUI.renderTypeAndScheduleFields(task) : `<div class="form-group"><label>任务分类</label><select class="form-select" id="taskType"><option value="general" ${task?.task_type!=='meeting'&&task?.task_type!=='routine'?'selected':''}>一般任务</option><option value="routine" ${task?.task_type==='routine'?'selected':''}>常规性任务</option><option value="meeting" ${task?.task_type==='meeting'?'selected':''}>会议</option></select></div>`}
             <div class="form-group"><label>阶段</label><select class="form-select" id="taskStage">${Object.entries(STAGE_LABELS).map(([k,v])=>`<option value="${k}" ${task?.stage===k?'selected':''}>${v}</option>`).join('')}</select></div>
             <div class="form-row-2">
                 <div class="form-group"><label>重要度</label>${starHtml('importance', imp)}</div>
@@ -242,13 +245,20 @@ async function showTaskModal(taskId = null) {
             <div class="form-group"><label>标签</label><div class="tag-chip-group" id="tagGroup_tags">${tagSelectHtml('tags', tagsList, selTagIds, 'tag')}</div></div>`,
         footer: `<button class="btn btn-ghost" onclick="Modal.close()">取消</button><button class="btn btn-primary" id="saveTask">${task?'保存':'创建'}</button>`,
     });
+    if (typeof RoutineUI !== 'undefined') RoutineUI.bindFormSection(Modal.bodyEl);
     document.getElementById('saveTask').addEventListener('click', async () => {
         const name = document.getElementById('taskName').value.trim();
         if (!name) { Toast.error('请输入任务名称'); return; }
+        let routineData = { task_type: document.getElementById('taskType').value };
+        if (typeof RoutineUI !== 'undefined') {
+            const parsed = RoutineUI.readFormValues(Modal.bodyEl);
+            if (!parsed.ok) { Toast.error(parsed.error); return; }
+            routineData = parsed.data;
+        }
         const data = {
             name, description: document.getElementById('taskDesc').value.trim(),
             stage: document.getElementById('taskStage').value,
-            task_type: document.getElementById('taskType').value,
+            ...routineData,
             people_ids: getSelectedTagIds('people'), tag_ids: getSelectedTagIds('tags'),
             importance: getStarVal('star_importance'), necessity: getStarVal('star_necessity'),
             deadline: (() => { const t = document.getElementById('taskDeadlineType').value; return t === 'date' ? document.getElementById('taskDeadlineDate').value : t; })(),

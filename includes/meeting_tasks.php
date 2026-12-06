@@ -1,8 +1,9 @@
 <?php
 require_once __DIR__ . '/plan_completion.php';
+require_once __DIR__ . '/routine_tasks.php';
 
 function task_type_valid(string $type): bool {
-    return in_array($type, ['general', 'meeting'], true);
+    return in_array($type, ['general', 'meeting', 'routine'], true);
 }
 
 /** Without an explicit end time, the meeting finishes at the next local midnight. */
@@ -82,5 +83,6 @@ function meeting_revision(PDO $db, int $uid): string {
         MAX(p.completed_at) AS last_completion,MAX(t.updated_at) AS task_update
         FROM tasks t LEFT JOIN plans p ON p.task_id=t.id WHERE t.user_id=? AND t.task_type='meeting'");
     $st->execute([$uid]);
-    return hash('sha256', json_encode($st->fetch()));
+    $routine = routine_revision($db, $uid);
+    return hash('sha256', json_encode(['meeting' => $st->fetch(), 'routine' => $routine['hash']]));
 }

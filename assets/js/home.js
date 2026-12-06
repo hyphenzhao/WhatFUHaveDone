@@ -573,6 +573,7 @@ async function loadRightPanel() {
 
         rightPanelData = { date: selDate, inProgress: inProgress.data || [], stageComplete: stageComplete.data || [],
             completed: completed.data || [], failed: failed.data || [], workLogTaskIds, workLogNotes };
+        if (typeof RoutineUI !== 'undefined') RoutineUI.syncServerNow(rightPanelData.inProgress);
         renderRightPanel();
     } catch (e) {
         panel.innerHTML = '<div style="padding:16px;color:var(--color-danger);">加载失败: ' + escapeHtml(e.message) + '</div>';
@@ -615,7 +616,14 @@ function renderRightPanel() {
     const renderSection = (title, tasks, icon, stageClass) => {
         const filtered = tasks.filter(t => TaskSearch.matches(t, terms));
         if (searching && !filtered.length) return '';
-        const sorted = sortTasks(filtered);
+        let sorted = sortTasks(filtered);
+        const dueCount = stageClass === 'routine' && typeof RoutineUI !== 'undefined'
+            ? filtered.filter(t => RoutineUI.isDue(t)).length : 0;
+        if (stageClass === 'routine' && dueCount > 0) {
+            sorted = [...sorted].sort((a, b) => Number(RoutineUI.isDue(b)) - Number(RoutineUI.isDue(a)));
+        }
+        const dueBadgeHtml = stageClass === 'routine' && typeof RoutineUI !== 'undefined'
+            ? RoutineUI.renderDueBadge(dueCount) : '';
         const collapsed = searching ? false : isTaskSectionCollapsed(stageClass);
         const cardsHtml = sorted.map(t =>
             TaskCard.render(t, { date: App.selectedDate, workLogActive: workLogTaskIds.has(t.id), latestNote: workLogNotes[t.id] || '', showStage: stageClass === 'meeting', searchTerms: terms })
@@ -625,7 +633,7 @@ function renderRightPanel() {
             <div class="task-section${collapsed ? ' collapsed' : ''}" data-task-section="${stageClass}">
                 <button type="button" class="task-section-header" onclick="toggleSection(this)" aria-expanded="${!collapsed}" aria-controls="task-list-${stageClass}">
                     <span class="toggle-arrow">▼</span>
-                    <span>${icon} ${title}</span>
+                    <span class="section-title">${icon} ${title}${dueBadgeHtml}</span>
                     <span class="section-count">${filtered.length}</span>
                 </button>
                 <div class="task-list" id="task-list-${stageClass}">
@@ -643,11 +651,13 @@ function renderRightPanel() {
         `;
     };
 
-    // Only ongoing meetings have their own group; other stages include every task type.
-    const regularInProgress = inProgress.filter(t => t.task_type !== 'meeting');
+    // Only ongoing routines and meetings have their own groups; other stages include every task type.
+    const regularInProgress = inProgress.filter(t => t.task_type !== 'meeting' && t.task_type !== 'routine');
+    const routines = inProgress.filter(t => t.task_type === 'routine');
     const meetings = inProgress.filter(t => t.task_type === 'meeting');
     panel.innerHTML =
         renderSection('进行中', regularInProgress, '🔄', 'in_progress') +
+        renderSection('常规性任务', routines, '🔁', 'routine') +
         renderSection('会议', meetings, '📅', 'meeting') +
         renderSection('阶段性完成', stageComplete, '✅', 'stage_complete') +
         renderSection('已完成', completed, '🎉', 'completed') +
@@ -1085,7 +1095,7 @@ async function showAddTaskModal() {
         body: `
             <div class="form-group"><label>任务名称 *</label><input type="text" class="form-input" id="taskName" placeholder="输入任务名称"></div>
             <div class="form-group"><label>描述</label><textarea class="form-textarea" id="taskDesc" placeholder="任务描述（可选）"></textarea></div>
-            <div class="form-group"><label>任务分类</label><select class="form-select" id="taskType"><option value="general">一般任务</option><option value="meeting">会议</option></select><small class="task-type-hint">会议计划结束后自动完成；未填结束时间则在当天结束后完成。</small></div>
+            ${typeof RoutineUI !== 'undefined' ? RoutineUI.renderTypeAndScheduleFields(null) : '<div class="form-group"><label>任务分类</label><select class="form-select" id="taskType"><option value="general">一般任务</option><option value="routine">常规性任务</option><option value="meeting">会议</option></select></div>'}
             <div class="form-row-2">
                 <div class="form-group"><label>重要度</label>${starHtml('importance', 3)}</div>
                 <div class="form-group"><label>必要度</label>${starHtml('necessity', 3)}</div>
@@ -1114,15 +1124,23 @@ async function showAddTaskModal() {
         footer: `<button class="btn btn-ghost" onclick="Modal.close()">取消</button><button class="btn btn-primary" id="confirmAddTask">确认添加</button>`,
     });
 
+    if (typeof RoutineUI !== 'undefined') RoutineUI.bindFormSection(Modal.bodyEl);
+
     document.getElementById('confirmAddTask').addEventListener('click', async () => {
         const name = document.getElementById('taskName').value.trim();
         if (!name) { Toast.error('请输入任务名称'); return; }
+        let routineData = { task_type: document.getElementById('taskType').value };
+        if (typeof RoutineUI !== 'undefined') {
+            const parsed = RoutineUI.readFormValues(Modal.bodyEl);
+            if (!parsed.ok) { Toast.error(parsed.error); return; }
+            routineData = parsed.data;
+        }
         try {
             await API.tasks.create({
                 name, description: document.getElementById('taskDesc').value.trim(),
                 people_ids: getSelectedTagIds('people'), tag_ids: getSelectedTagIds('tags'),
                 stage: 'in_progress', importance: getStarVal('star_importance'), necessity: getStarVal('star_necessity'),
-                task_type: document.getElementById('taskType').value,
+                ...routineData,
                 deadline: (() => { const t = document.getElementById('taskDeadlineTypeH').value; return t === 'date' ? document.getElementById('taskDeadlineDateH').value : t; })(),
                 location: document.getElementById('taskLocationH').value.trim(),
             });

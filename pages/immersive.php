@@ -30,6 +30,7 @@ app_begin_html();
     <script src="/assets/js/api.js?v=<?= ASSET_VER ?>"></script>
     <script src="/assets/js/modal.js?v=<?= ASSET_VER ?>"></script>
     <script src="/assets/js/app.js?v=<?= ASSET_VER ?>"></script>
+    <script src="/assets/js/routine.js?v=<?= ASSET_VER ?>"></script>
     <script src="/assets/js/plan-status.js?v=<?= ASSET_VER ?>"></script>
     <script src="/assets/js/calendar.js?v=<?= ASSET_VER ?>"></script>
     <script src="/assets/js/ai-assistant.js?v=<?= ASSET_VER ?>"></script>

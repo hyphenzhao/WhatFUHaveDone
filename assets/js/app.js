@@ -213,7 +213,9 @@ async function logout() {
 }
 
 function taskTypeBadge(task) {
-    return task.task_type === 'meeting' ? '<span class="task-type-badge" title="会议计划结束后自动完成">会议</span>' : '';
+    if (task.task_type === 'meeting') return '<span class="task-type-badge" title="会议计划结束后自动完成">会议</span>';
+    if (task.task_type === 'routine') return '<span class="task-type-badge task-type-routine" title="常规性任务（可选周期提醒）">常规</span>';
+    return '';
 }
 
 function taskStageBadge(task) {

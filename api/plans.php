@@ -24,6 +24,7 @@ $parts = get_path_parts();
 if ($method === 'POST' && ($parts[2] ?? '') === 'complete-due') {
     $out = complete_due_meetings($db, $uid);
     $out['revision'] = meeting_revision($db, $uid);
+    $out['routine_due_count'] = routine_revision($db, $uid)['due_count'];
     json_success($out);
 }
 

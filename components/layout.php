@@ -180,6 +180,7 @@ app_begin_html();
     <script src="/assets/js/api.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/modal.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/app.js?v=<?= $asset_ver ?>"></script>
+    <script src="/assets/js/routine.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/attachments.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/ai-assistant.js?v=<?= $asset_ver ?>"></script>
     <script src="/assets/js/mail-modal.js?v=<?= $asset_ver ?>"></script>

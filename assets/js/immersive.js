@@ -4,13 +4,21 @@
  */
 const IM = {
     date: today(),
-    clockInterval: null, clockFmt24: false,
+    clockTimer: null, clockFmt24: false,
 
     async init() {
         this.date = typeof App !== 'undefined' ? App.selectedDate : today();
         this.render();
-        await Promise.all([this.loadWeather(), this.loadBaziButtons(), this.loadTasks()]);
         this.startClock();
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                if (this.clockTimer) clearTimeout(this.clockTimer);
+                this.clockTimer = null;
+            } else {
+                this.startClock();
+            }
+        });
+        await Promise.all([this.loadWeather(), this.loadBaziButtons(), this.loadTasks()]);
     },
 
     render() {
@@ -27,7 +35,7 @@ const IM = {
                 <div class="im-main">
                     <div class="im-left-panel">
                         <div class="im-top-row">
-                            <div class="im-weather-block" id="imWeather"></div>
+                            <div class="im-weather-block" id="imWeather">${this.clockMarkup()}</div>
                             <div class="im-bazi-block" id="imBaziBtns"></div>
                         </div>
                     </div>
@@ -37,6 +45,14 @@ const IM = {
                 </div>
             </div>`;
         console.log('immersive render done, imWeather:', document.getElementById('imWeather'), 'imBaziBtns:', document.getElementById('imBaziBtns'));
+    },
+
+    clockMarkup() {
+        return `<div>
+            <a href="/settings" class="im-clock" id="imClock" title="更改时区：${escapeHtml(WorklogTime.zone)}">--:--</a>
+            <div class="im-date" id="imDate">--</div>
+            <button onclick="IM.toggleClock()" style="background:none;border:1px solid var(--im-border);color:var(--im-text-secondary);padding:2px 6px;border-radius:4px;font-size:0.65rem;">12h/24h</button>
+        </div>`;
     },
 
     async loadWeather() {
@@ -68,27 +84,25 @@ const IM = {
                         <div class="im-w-desc">${w.desc}</div>
                         <div class="im-w-detail">💧${w.humidity}% 🌬️${Math.round(w.wind)}km/h</div>
                     </div>
-                    <div>
-                        <div class="im-clock" id="imClock">--:--</div>
-                        <div class="im-date" id="imDate">--</div>
-                        <button onclick="IM.toggleClock()" style="background:none;border:1px solid var(--im-border);color:var(--im-text-secondary);padding:2px 6px;border-radius:4px;font-size:0.65rem;">12h/24h</button>
-                    </div>
+                    ${this.clockMarkup()}
                     ${pillarHtml}`;
-                this.clockTz = w.timezone || 'Asia/Shanghai';
-                this.updateClock();
-            } else { el.innerHTML = pillarHtml || '<div class="im-empty">无天气数据</div>'; }
-        } catch(e) { el.innerHTML = '<div class="im-empty">天气加载失败</div>'; }
+            } else { el.innerHTML = this.clockMarkup() + pillarHtml; }
+        } catch(e) { el.innerHTML = this.clockMarkup() + '<div class="im-empty">天气加载失败</div>'; }
+        this.updateClock();
     },
 
     toggleClock() { this.clockFmt24 = !this.clockFmt24; this.updateClock(); },
-    startClock() { if (this.clockInterval) clearInterval(this.clockInterval); this.updateClock(); this.clockInterval = setInterval(() => this.updateClock(), 1000); },
+    startClock() {
+        if (this.clockTimer) clearTimeout(this.clockTimer);
+        if (document.hidden || !document.getElementById('imClock')) return;
+        this.updateClock();
+        const nextMinute = 60000 - (Date.now() % 60000) + 50;
+        this.clockTimer = setTimeout(() => this.startClock(), nextMinute);
+    },
     updateClock() {
         const clk = document.getElementById('imClock'), date = document.getElementById('imDate');
         if (!clk) return;
-        const now = new Date();
-        clk.textContent = this.clockFmt24
-            ? now.toLocaleTimeString('en-US', { timeZone: this.clockTz, hour12: false, hour:'2-digit', minute:'2-digit', second:'2-digit' })
-            : now.toLocaleTimeString('en-US', { timeZone: this.clockTz, hour12: true, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+        clk.textContent = WorklogTime.clock(new Date(), this.clockFmt24);
         if (date) date.textContent = this.date;
     },
 
@@ -148,10 +162,8 @@ const IM = {
         try { const res = await API.get('/bazi_analysis?date=' + this.date); (res.data||[]).forEach(a => analyses[a.type]=a); } catch(e) {}
         // Also search nearby dates for 大运/流年/流月
         if (!analyses['dayun'] || !analyses['liunian'] || !analyses['liuyue']) {
-            const base = new Date(this.date + 'T12:00:00');
             for (let back = 1; back <= 31; back++) {
-                const prev = new Date(base); prev.setDate(base.getDate() - back);
-                const prevStr = prev.toISOString().split('T')[0];
+                const prevStr = WorklogTime.shiftDate(this.date, -back);
                 try { const r = await API.get('/bazi_analysis?date=' + prevStr); (r.data||[]).forEach(a => { if (a.type !== 'liuri' && !analyses[a.type]) analyses[a.type] = a; }); } catch(e) {}
                 if (analyses['dayun'] && analyses['liunian'] && analyses['liuyue']) break;
             }

@@ -19,3 +19,6 @@ data/
 API key.md
 config.local.php
 .github-publish/
+
+# Optional review research material, installed locally when authorized
+/skills/ququ-perspective-main/

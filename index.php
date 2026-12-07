@@ -21,6 +21,14 @@
 
 require_once __DIR__ . '/config.php';
 
+// Let PHP's built-in development server serve existing static files directly.
+if (PHP_SAPI === 'cli-server') {
+    $request_path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    if ($request_path !== '/' && is_file(__DIR__ . $request_path)) {
+        return false;
+    }
+}
+
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $uri = trim($uri, '/');
 $parts = $uri ? explode('/', $uri) : [];
@@ -58,6 +66,9 @@ $page_map = [
     'profile' => 'profile',
     'skills' => 'skills',
     'immersive' => 'immersive',
+    'review' => 'review',
+    'settings' => 'settings',
+    'schedule' => 'schedule',
 ];
 
 $page = $page_map[$uri] ?? null;

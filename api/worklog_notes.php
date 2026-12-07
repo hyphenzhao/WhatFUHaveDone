@@ -4,6 +4,7 @@
  *
  * GET    /api/worklog_notes?worklog_id=N — list notes for a worklog
  * POST   /api/worklog_notes              — add note { worklog_id, content }
+ * PUT    /api/worklog_notes/{id}         — update note { content }
  * DELETE /api/worklog_notes/{id}          — delete note
  */
 
@@ -48,6 +49,17 @@ if ($method === 'POST') {
     $stmt = $db->prepare('INSERT INTO worklog_notes (worklog_id, content) VALUES (?, ?)');
     $stmt->execute([$worklog_id, $content]);
     json_success(['id' => (int)$db->lastInsertId(), 'content' => $content], 'Note added');
+}
+
+if ($method === 'PUT') {
+    $id = (int)($parts[2] ?? 0);
+    $data = get_json_input();
+    $content = trim(optional_string($data, 'content'));
+    if (!$id || !$content) json_error('ID and content required');
+
+    $stmt = $db->prepare('UPDATE worklog_notes SET content = ? WHERE id = ?');
+    $stmt->execute([$content, $id]);
+    json_success(['id' => $id, 'content' => $content], 'Note updated');
 }
 
 if ($method === 'DELETE') {

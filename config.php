@@ -16,7 +16,9 @@ define('APP_NAME', 'WorkLog');
 define('APP_URL', '/');
 define('TIMEZONE', 'Asia/Shanghai');
 
-date_default_timezone_set(TIMEZONE);
+require_once __DIR__ . '/includes/timezone.php';
+$worklogTimezone = worklog_timezone_settings($_COOKIE['worklog_timezone'] ?? null);
+date_default_timezone_set($worklogTimezone['zone']);
 
 // Error reporting (disable in production)
 error_reporting(E_ALL);

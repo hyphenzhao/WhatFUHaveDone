@@ -18,6 +18,7 @@ $method = get_method();
 $db = get_db();
 
 $date = $_GET['date'] ?? today();
+if (!is_string($date) || !validate_date($date)) json_error('日期格式无效');
 $action = $_GET['action'] ?? '';
 
 // Get server location (cached in DB config table)
@@ -77,7 +78,7 @@ function weather_meta(int $code): array {
 function fetch_weather(float $lat, float $lon, string $date, string $city = ''): array {
     $url = "https://api.open-meteo.com/v1/forecast?latitude={$lat}&longitude={$lon}"
          . "&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_sum,windspeed_10m_max,relative_humidity_2m_max"
-         . "&timezone=Asia/Shanghai&start_date={$date}&end_date={$date}";
+         . "&timezone=auto&start_date={$date}&end_date={$date}";
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -100,7 +101,7 @@ function fetch_weather(float $lat, float $lon, string $date, string $city = ''):
     return [
         'date' => $date,
         'city' => $city,
-        'timezone' => $daily['timezone'][0] ?? 'Asia/Shanghai',
+        'timezone' => $data['timezone'] ?? null,
         'code' => $code,
         'emoji' => $meta[0],
         'desc' => $meta[1],
@@ -116,13 +117,13 @@ function fetch_weather(float $lat, float $lon, string $date, string $city = ''):
 // GET: return weather for a date
 if ($method === 'GET') {
     // Try cache first
-    $stmt = $db->prepare('SELECT data_json, updated_at FROM weather_cache WHERE date = ? AND city = ?');
+    $stmt = $db->prepare('SELECT data_json, UNIX_TIMESTAMP(updated_at) AS updated_at_epoch FROM weather_cache WHERE date = ? AND city = ?');
     $stmt->execute([$date, $city]);
     $row = $stmt->fetch();
 
     // Auto-fetch if today and no cache or cache is older than 1 hour
     $isToday = ($date === today());
-    $cacheStale = !$row || (time() - strtotime($row['updated_at']) > 3600);
+    $cacheStale = !$row || (time() - (int)$row['updated_at_epoch'] > 3600);
 
     if ($isToday && $cacheStale) {
         try {

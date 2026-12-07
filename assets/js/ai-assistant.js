@@ -147,7 +147,12 @@ const AiChat = {
         try {
             const ctrl = new AbortController();
             this.requestController = ctrl;
-            const isDeepAnalysis = /八字|命理|紫微|运势|侧写|生肖|生辰|五行|流年|流月|大运|奇门|风水/.test(text);
+            const recentContext = this.messages
+                .slice(-12)
+                .map(message => typeof message.content === 'string' ? message.content : '')
+                .join('\n');
+            const isDeepAnalysis = /八字|命理|紫微|运势|侧写|生肖|生辰|五行|流年|流月|大运|奇门|风水/
+                .test(recentContext);
             const timeout = setTimeout(() => ctrl.abort(), isDeepAnalysis ? 310000 : 100000);
             const body = { messages: this.messages };
             if (typeof App !== 'undefined' && App.selectedDate) {

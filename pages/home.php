@@ -64,6 +64,7 @@ $page_content = <<<HTML
             <button id="calToday" style="margin-left:8px;">今天</button>
         </div>
     </div>
+    <p id="calendarScheduleStatus" class="calendar-schedule-status" role="status"></p>
     <div class="calendar-grid" id="calendarGrid"></div>
 </div>
 

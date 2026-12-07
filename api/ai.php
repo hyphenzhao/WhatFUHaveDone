@@ -36,8 +36,31 @@ function load_ai_config(PDO $db): array {
     return $row;
 }
 
+function ai_key_looks_masked(string $apiKey): bool {
+    return str_starts_with(trim($apiKey), '***');
+}
+
+function ai_config_requires_key(array $config): bool {
+    $provider = strtolower((string)($config['provider'] ?? ''));
+    $endpoint = strtolower((string)($config['endpoint'] ?? ''));
+    if ($provider !== '' && $provider !== 'ollama') return true;
+    return str_contains($endpoint, 'api.deepseek.com') || str_contains($endpoint, 'api.openai.com');
+}
+
+function resolve_saved_ai_key(array $currentConfig, array $incomingData, string $provider): string {
+    if ($provider === 'ollama') return '';
+    $incomingKey = optional_string($incomingData, 'api_key', '');
+    if ($incomingKey === '' || ai_key_looks_masked($incomingKey)) {
+        return (string)($currentConfig['api_key'] ?? '');
+    }
+    return $incomingKey;
+}
+
 function call_llm(array $config, array $messages, array $tools, int $timeout = 60): array {
     $url = rtrim($config['endpoint'], '/') . '/chat/completions';
+    if (ai_config_requires_key($config) && empty($config['api_key'])) {
+        throw new Exception('cloud provider API key is missing. Please update AI configuration.');
+    }
 
     $body = [
         'model' => $config['model'],
@@ -606,23 +629,34 @@ if ($action === 'config' && $method === 'GET') {
     json_success($config);
 }
 
-if ($action === 'config' && $method === 'POST') {
+if ($action === 'config' && ($parts[3] ?? '') === '' && $method === 'POST') {
     $data = get_json_input();
+    $currentConfig = load_ai_config($db);
+    $provider = optional_string($data, 'provider', AI_DEFAULT_PROVIDER);
+    $apiKey = resolve_saved_ai_key($currentConfig, $data, $provider);
     $stmt = $db->prepare('UPDATE ai_config SET provider=?, endpoint=?, api_key=?, model=? WHERE id=1');
     $stmt->execute([
-        optional_string($data, 'provider', AI_DEFAULT_PROVIDER),
+        $provider,
         optional_string($data, 'endpoint', AI_DEFAULT_ENDPOINT),
-        optional_string($data, 'api_key', ''),
+        $apiKey,
         optional_string($data, 'model', AI_DEFAULT_MODEL),
     ]);
     json_success(null, 'AI configuration saved');
 }
 
-if ($action === 'config' && $parts[3] === 'test' && $method === 'POST') {
+if ($action === 'config' && ($parts[3] ?? '') === 'test' && $method === 'POST') {
     $data = get_json_input();
+    $currentConfig = load_ai_config($db);
+    $testProvider = optional_string($data, 'provider', (string)($currentConfig['provider'] ?? AI_DEFAULT_PROVIDER));
     $testEndpoint = rtrim(optional_string($data, 'endpoint', AI_DEFAULT_ENDPOINT), '/') . '/chat/completions';
     $testModel = optional_string($data, 'model', AI_DEFAULT_MODEL);
     $testKey = optional_string($data, 'api_key', '');
+    if ($testKey === '' || ai_key_looks_masked($testKey)) {
+        $testKey = (string)($currentConfig['api_key'] ?? '');
+    }
+    if (ai_config_requires_key(['provider' => $testProvider, 'endpoint' => $testEndpoint, 'api_key' => $testKey]) && $testKey === '') {
+        json_error('Cloud provider API key is missing. Please enter and save a valid API Key.');
+    }
 
     $ch = curl_init($testEndpoint);
     curl_setopt_array($ch, [
@@ -839,13 +873,26 @@ if (($action === 'chat' || $action === 'confirm') && $method === 'POST') {
     $almanac = $input['almanac'] ?? [];
     $historyForContext = $input['messages'] ?? [];
     $userQuery = '';
+    $contextParts = [];
+    foreach (array_slice($historyForContext, -12) as $contextMessage) {
+        $contextRole = $contextMessage['role'] ?? '';
+        $contextContent = $contextMessage['content'] ?? '';
+        if (
+            ($contextRole === 'user' || $contextRole === 'assistant')
+            && is_string($contextContent)
+            && $contextContent !== ''
+        ) {
+            $contextParts[] = $contextContent;
+        }
+    }
+    $conversationContext = implode("\n", $contextParts);
     for ($historyIndex = count($historyForContext) - 1; $historyIndex >= 0; $historyIndex--) {
         if (($historyForContext[$historyIndex]['role'] ?? '') === 'user') {
             $userQuery = (string)($historyForContext[$historyIndex]['content'] ?? '');
             break;
         }
     }
-    $messages = [get_system_prompt($db, $selectedDate, $almanac, $userQuery)];
+    $messages = [get_system_prompt($db, $selectedDate, $almanac, $conversationContext ?: $userQuery)];
 
     if ($action === 'confirm') {
         // Restore conversation history + confirmed tool results
@@ -888,7 +935,7 @@ if (($action === 'chat' || $action === 'confirm') && $method === 'POST') {
     unset($m);
 
     // LLM loop — collect all steps for frontend display
-    $isDeepAnalysis = needs_personal_ai_context($userQuery);
+    $isDeepAnalysis = needs_personal_ai_context($conversationContext ?: $userQuery);
     $overallTimeout = $isDeepAnalysis ? 300 : 90;
     $perCallTimeout = $isDeepAnalysis ? 180 : 60;
     $maxIter = 6;

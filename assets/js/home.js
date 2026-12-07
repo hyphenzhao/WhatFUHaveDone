@@ -44,40 +44,63 @@ const WU_XING = {
     color: { 木:'#38a169', 火:'#e53e3e', 土:'#d97706', 金:'#ddb100', 水:'#3182ce' },
 };
 
-let clockInterval = null, clockTz = 'Asia/Shanghai', clockFmt24 = false;
+let clockTimer = null, clockFmt24 = false;
 function toggleTimeFmt() { clockFmt24 = !clockFmt24; updateClock(); }
-function startClock(tz) {
-    if (clockInterval) clearInterval(clockInterval);
-    clockTz = tz || 'Asia/Shanghai';
+function scheduleClock() {
+    if (clockTimer) clearTimeout(clockTimer);
+    if (document.hidden || !document.getElementById('weatherTime')) return;
     updateClock();
-    clockInterval = setInterval(updateClock, 1000);
+    // This is a local browser timer—no server request. Align the next update to
+    // the next minute so the clock stays accurate without a one-second loop.
+    const nextMinute = 60000 - (Date.now() % 60000) + 50;
+    clockTimer = setTimeout(scheduleClock, nextMinute);
 }
 function updateClock() {
     const el = document.getElementById('weatherTime');
     const fmt = document.getElementById('weatherTimeFmt');
     if (!el) return;
-    const now = new Date();
-    const t = now.toLocaleTimeString('en-US', { timeZone: clockTz, hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    el.textContent = clockFmt24 ? t : now.toLocaleTimeString('en-US', { timeZone: clockTz, hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    el.textContent = WorklogTime.clock(new Date(), clockFmt24);
     if (fmt) fmt.textContent = clockFmt24 ? '24h' : '12h';
+}
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        if (clockTimer) clearTimeout(clockTimer);
+        clockTimer = null;
+    } else if (document.getElementById('weatherTime')) {
+        scheduleClock();
+    }
+});
+
+function weatherClockMarkup() {
+    return `<div class="weather-clock">
+        <a href="/settings" id="weatherTime" class="weather-time" title="更改时区：${escapeHtml(WorklogTime.zone)}">--:--</a>
+        <button class="weather-time-fmt" id="weatherTimeFmt" onclick="toggleTimeFmt()" title="切换12/24小时">12h</button>
+    </div>`;
+}
+
+function renderWeatherPlaceholder(container, message, dateStr = '') {
+    container.innerHTML = `<div class="weather-card weather-card-placeholder">
+        ${weatherClockMarkup()}
+        <div class="weather-desc">${message}</div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="changeCity()">📍 更换天气城市</button>
+        ${dateStr ? `<button type="button" class="btn btn-ghost btn-sm" onclick="fetchWeather('${dateStr}')">📡 获取天气</button>` : ''}
+    </div>`;
+    scheduleClock();
 }
 
 async function renderWeather(dateStr) {
     const container = document.getElementById('dailyWeather');
     if (!container) return;
+    if (!document.getElementById('weatherTime')) renderWeatherPlaceholder(container, '天气加载中…');
 
     try {
         const res = await API.weather.get(dateStr);
         const w = res.data;
+        const isToday = dateStr === today();
         if (!w) {
-            const isToday = dateStr === new Date().toISOString().split('T')[0];
-            container.innerHTML = `<div class="weather-card" style="background:linear-gradient(135deg,#f0f4f8,#e2e8f0)">
-                <div class="weather-emoji">📭</div><div class="weather-desc">${isToday?'天气加载失败':'无天气数据'}</div>
-                ${!isToday ? '<button class="btn btn-ghost btn-sm" onclick="fetchWeather(\''+dateStr+'\')" style="margin-top:4px;">📡 获取天气</button>' : ''}
-            </div>`;
+            renderWeatherPlaceholder(container, '无天气数据', dateStr);
             return;
         }
-        const tz = w.timezone || 'Asia/Shanghai';
         container.innerHTML = `<div class="weather-card" style="background:linear-gradient(135deg,${w.gradient})">
             <div class="weather-city" onclick="changeCity()" title="点击更换城市">📍 ${escapeHtml(w.city||'')} <span style="font-size:0.6rem;">▾</span></div>
             <div class="weather-body">
@@ -91,16 +114,13 @@ async function renderWeather(dateStr) {
                     <div class="weather-detail">🌬️ ${Math.round(w.wind)} km/h</div>
                     ${w.rain>0 ? `<div class="weather-detail">🌧️ ${w.rain} mm</div>` : ''}
                 </div>
-                <div class="weather-clock" id="weatherClock">
-                    <span class="weather-time" id="weatherTime">--:--</span>
-                    <button class="weather-time-fmt" id="weatherTimeFmt" onclick="toggleTimeFmt()" title="切换12/24小时">12h</button>
-                </div>
+                ${weatherClockMarkup()}
             </div>
-            ${dateStr !== new Date().toISOString().split('T')[0] ? '<button class="btn btn-ghost btn-sm" onclick="fetchWeather(\''+dateStr+'\')" style="margin-top:2px;font-size:0.7rem;">🔄 刷新</button>' : '<div style="font-size:0.6rem;color:rgba(255,255,255,0.4);margin-top:2px;">自动更新</div>'}
+            ${!isToday ? '<button class="btn btn-ghost btn-sm" onclick="fetchWeather(\''+dateStr+'\')" style="margin-top:2px;font-size:0.7rem;">🔄 刷新</button>' : '<div style="font-size:0.6rem;color:rgba(255,255,255,0.7);margin-top:2px;">本地时钟 · 每分钟更新</div>'}
         </div>`;
-        startClock(tz);
+        scheduleClock();
     } catch(e) {
-        container.innerHTML = `<div class="weather-card" style="background:linear-gradient(135deg,#f0f4f8,#e2e8f0)"><div class="weather-desc" style="font-size:0.7rem;">加载失败</div></div>`;
+        renderWeatherPlaceholder(container, '天气加载失败', dateStr);
     }
 }
 
@@ -146,7 +166,7 @@ async function selectCity(name, lat, lon, country) {
 
 async function fetchWeather(dateStr) {
     const container = document.getElementById('dailyWeather');
-    if (container) container.innerHTML = '<div class="weather-card" style="background:linear-gradient(135deg,#f0f4f8,#e2e8f0)"><div class="weather-desc">⏳</div></div>';
+    if (container) renderWeatherPlaceholder(container, '天气加载中…');
     try {
         await API.weather.fetch(dateStr);
         await renderWeather(dateStr);
@@ -333,10 +353,8 @@ async function renderBaziPillars(dateStr) {
 
         // For 大运/流年/流月, search nearby dates if not found for today
         if (!analyses['dayun'] || !analyses['liunian'] || !analyses['liuyue']) {
-            const base = new Date(dateStr + 'T12:00:00');
             for (let back = 1; back <= 31; back++) {
-                const prev = new Date(base); prev.setDate(base.getDate() - back);
-                const prevStr = prev.toISOString().split('T')[0];
+                const prevStr = WorklogTime.shiftDate(dateStr, -back);
                 const prevRes = await API.get('/bazi_analysis?date=' + prevStr);
                 for (const a of (prevRes.data || [])) {
                     if (a.type !== 'liuri' && !analyses[a.type]) analyses[a.type] = a;
@@ -481,8 +499,14 @@ async function loadRightPanel() {
         } catch(e) {}
 
         const renderSection = (title, tasks, icon, stageClass) => {
-            const cardsHtml = tasks.map(t =>
-                TaskCard.render(t, { date: App.selectedDate, workLogActive: workLogTaskIds.has(t.id), latestNote: workLogNotes[t.id] || '' })
+            const cardsHtml = tasks.map((t, index) =>
+                TaskCard.render(t, {
+                    date: App.selectedDate,
+                    workLogActive: workLogTaskIds.has(t.id),
+                    latestNote: workLogNotes[t.id] || '',
+                    canMoveUp: index > 0,
+                    canMoveDown: index < tasks.length - 1,
+                })
             ).join('');
 
             return `
@@ -717,10 +741,25 @@ async function loadWorklogNotes(wlId) {
         const res = await API.worklogNotes.list(wlId);
         const notes = res.data || [];
         el.innerHTML = notes.map(n => `
-            <div class="wl-note"><span class="wl-note-text">${escapeHtml(n.content)}</span><button class="wl-note-del" onclick="delWorklogNote(${n.id},${wlId})" title="删除">−</button></div>
+            <div class="wl-note" id="wl-note-${n.id}" data-note-content="${escapeHtml(n.content)}">
+                <span class="wl-note-text">${escapeHtml(n.content)}</span>
+                <button class="wl-note-edit" onclick="startEditWorklogNote(${n.id},${wlId})" title="编辑">✎</button>
+                <button class="wl-note-del" onclick="delWorklogNote(${n.id},${wlId})" title="删除">−</button>
+            </div>
         `).join('');
     } catch(e) {}
 }
+
+function handleWorklogNoteAddKeydown(event, wlId) {
+    if (event.key !== 'Enter') return;
+    if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        addWorklogNote(wlId);
+        return;
+    }
+    event.preventDefault();
+}
+
 async function addWorklogNote(wlId) {
     const input = document.getElementById('wl-input-' + wlId);
     if (!input) return;
@@ -733,6 +772,52 @@ async function addWorklogNote(wlId) {
         loadRightPanel(); // refresh task list to show latest note
     } catch(e) { Toast.error('添加失败'); }
 }
+
+function startEditWorklogNote(noteId, wlId) {
+    const note = document.getElementById('wl-note-' + noteId);
+    if (!note) return;
+
+    const content = note.dataset.noteContent || '';
+    note.classList.add('wl-note-editing');
+    note.innerHTML = `
+        <input class="wl-note-input wl-note-edit-input" id="wl-edit-${noteId}" value="${escapeHtml(content)}" maxlength="200" onkeydown="handleWorklogNoteEditKeydown(event, ${noteId}, ${wlId})">
+        <button class="wl-note-save" onclick="saveWorklogNote(${noteId},${wlId})" title="保存">✓</button>
+        <button class="wl-note-cancel" onclick="loadWorklogNotes(${wlId})" title="取消">×</button>
+    `;
+    const input = document.getElementById('wl-edit-' + noteId);
+    if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+}
+
+function handleWorklogNoteEditKeydown(event, noteId, wlId) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        loadWorklogNotes(wlId);
+        return;
+    }
+    if (event.key !== 'Enter') return;
+    if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        saveWorklogNote(noteId, wlId);
+        return;
+    }
+    event.preventDefault();
+}
+
+async function saveWorklogNote(noteId, wlId) {
+    const input = document.getElementById('wl-edit-' + noteId);
+    if (!input) return;
+    const content = input.value.trim();
+    if (!content) return;
+    try {
+        await API.worklogNotes.update(noteId, content);
+        await loadWorklogNotes(wlId);
+        loadRightPanel(); // refresh task list to show latest note
+    } catch(e) { Toast.error('保存失败'); }
+}
+
 async function delWorklogNote(noteId, wlId) {
     try {
         await API.worklogNotes.remove(noteId);
@@ -769,7 +854,7 @@ async function loadDailyStatus(date) {
             const tags = (t.tags || []).map(tg => `<span class="task-card-tag" style="background:${tg.color}">${tg.name}</span>`).join('');
             html += `<div class="daily-card"><div class="daily-card-row"><div class="daily-card-info"><h4>💪 ${escapeHtml(t.name)}</h4>${tags ? tags : ''}<div class="daily-card-meta">工作量 +1</div>
                 <div class="wl-notes" id="wl-notes-${wlId}"></div>
-                <div class="wl-note-add"><input class="wl-note-input" id="wl-input-${wlId}" placeholder="添加备注..." maxlength="200" onkeydown="if(event.key==='Enter')addWorklogNote(${wlId})"><button class="wl-note-btn" onclick="addWorklogNote(${wlId})">+</button></div>
+                <div class="wl-note-add"><input class="wl-note-input" id="wl-input-${wlId}" placeholder="添加备注，Ctrl/⌘+Enter 保存" maxlength="200" onkeydown="handleWorklogNoteAddKeydown(event, ${wlId})"><button class="wl-note-btn" onclick="addWorklogNote(${wlId})" title="保存备注">+</button></div>
             </div><button class="daily-card-close" onclick="cancelWorklog(${t.id},'${date}')" title="取消">✕</button></div></div>`;
         });
 
@@ -966,8 +1051,7 @@ async function refreshAll() {
                 loadLeaderboards(),
                 loadDailyStatus(App.selectedDate),
             ]);
-            await Calendar.loadMonth();
-            Calendar.render();
+            if (await Calendar.loadMonth()) Calendar.render();
         } while (_refreshPending);
     } finally {
         _refreshing = false;

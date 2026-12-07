@@ -11,12 +11,25 @@
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/response.php';
 require_once __DIR__ . '/../includes/helpers.php';
+require_once __DIR__ . '/../includes/review_stats.php';
 
 $method = get_method();
 if ($method !== 'GET') json_error('Method not allowed', 405);
 
 $db = get_db();
 $type = $_GET['type'] ?? '';
+
+// Personal review dashboard — aligned daily activity, results, plans and mood.
+if ($type === 'review') {
+    $mode = (string)($_GET['mode'] ?? '');
+    $anchor = (string)($_GET['anchor'] ?? $_GET['end'] ?? today());
+    if ($mode !== '' && !in_array($mode, ['week', 'month', 'rolling_7', 'rolling_30'], true)) {
+        json_error('复盘周期无效');
+    }
+    if (!validate_date($anchor)) json_error('日期格式无效');
+    $days = validate_int($_GET['days'] ?? 7, 7, 1, 90);
+    json_success(build_review_stats($db, $days, $anchor, $mode));
+}
 
 // Workload leaderboard by tag
 if ($type === 'workload') {

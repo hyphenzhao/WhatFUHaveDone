@@ -33,6 +33,10 @@ const TaskCard = {
 
         return `
             <div class="task-card" data-task-id="${task.id}" data-stage="${stage}">
+                <div class="task-order-actions" aria-label="调整任务顺序">
+                    <button onclick="TaskCard.move(${task.id}, '${stage}', -1)" title="上移" aria-label="上移" ${options.canMoveUp === false ? 'disabled' : ''}>↑</button>
+                    <button onclick="TaskCard.move(${task.id}, '${stage}', 1)" title="下移" aria-label="下移" ${options.canMoveDown === false ? 'disabled' : ''}>↓</button>
+                </div>
                 <div class="task-card-name">${escapeHtml(task.name)}</div>
                 ${tagsHtml ? `<div class="task-card-tags">${tagsHtml}</div>` : ''}
                 ${task.stage_number > 1 ? `<div style="font-size:0.7rem;color:var(--color-text-secondary);margin-bottom:4px;">阶段 ${task.stage_number}</div>` : ''}
@@ -124,6 +128,30 @@ const TaskCard = {
     },
 
     // --- Actions ---
+
+    async move(taskId, stage, direction) {
+        const card = document.querySelector(`.task-card[data-task-id="${taskId}"]`);
+        const list = card?.closest('.task-list');
+        if (!card || !list) return;
+        const cards = Array.from(list.querySelectorAll(':scope > .task-card'));
+        const currentIndex = cards.indexOf(card);
+        const targetIndex = currentIndex + direction;
+        if (targetIndex < 0 || targetIndex >= cards.length) return;
+
+        const target = cards[targetIndex];
+        if (direction < 0) list.insertBefore(card, target);
+        else list.insertBefore(target, card);
+
+        const orderedIds = Array.from(list.querySelectorAll(':scope > .task-card'))
+            .map(el => Number(el.dataset.taskId));
+        try {
+            await API.tasks.reorder(stage, orderedIds);
+            Toast.success(direction < 0 ? '任务已上移' : '任务已下移');
+        } catch (e) {
+            if (typeof loadRightPanel === 'function') await loadRightPanel();
+            Toast.error('排序失败: ' + e.message);
+        }
+    },
 
     async toggleWorklog(taskId, date) {
         try {

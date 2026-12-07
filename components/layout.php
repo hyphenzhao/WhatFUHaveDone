@@ -7,12 +7,12 @@ $page_title = $page_title ?? APP_NAME;
 $current_page = $current_page ?? 'home';
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-timezone="<?= htmlspecialchars($worklogTimezone['zone'], ENT_QUOTES) ?>" data-timezone-preference="<?= htmlspecialchars($worklogTimezone['preference'], ENT_QUOTES) ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($page_title) ?> — <?= APP_NAME ?></title>
-    <link rel="stylesheet" href="/assets/css/app.css">
+    <link rel="stylesheet" href="/assets/css/app.css?v=<?= filemtime(__DIR__ . '/../assets/css/app.css') ?>">
 </head>
 <body>
     <div class="app-layout<?= $current_page !== 'home' ? ' no-right-panel' : '' ?>">
@@ -25,6 +25,12 @@ $current_page = $current_page ?? 'home';
             <nav class="sidebar-nav">
                 <a href="/" class="sidebar-link <?= $current_page === 'home' ? 'active' : '' ?>">
                     <span class="nav-icon">🏠</span> 主页
+                </a>
+                <a href="/schedule" class="sidebar-link <?= $current_page === 'schedule' ? 'active' : '' ?>">
+                    <span class="nav-icon">🗓️</span> 智能日程
+                </a>
+                <a href="/review" class="sidebar-link <?= $current_page === 'review' ? 'active' : '' ?>">
+                    <span class="nav-icon">📊</span> 数据复盘
                 </a>
                 <a href="/people" class="sidebar-link <?= $current_page === 'people' ? 'active' : '' ?>">
                     <span class="nav-icon">👤</span> 人物管理
@@ -53,7 +59,19 @@ $current_page = $current_page ?? 'home';
                 <a href="/skills" class="sidebar-link <?= $current_page === 'skills' ? 'active' : '' ?>">
                     <span class="nav-icon">🛠️</span> 技能管理
                 </a>
+                <a href="/settings" class="sidebar-link <?= $current_page === 'settings' ? 'active' : '' ?>">
+                    <span class="nav-icon">🕒</span> 时区设置
+                </a>
             </nav>
+            <section class="sidebar-review" id="sidebarReview" aria-label="本周概览">
+                <div class="sidebar-review-title"><span>本周概览</span><small id="sidebarReviewRange">自然周</small></div>
+                <div class="sidebar-review-grid">
+                    <div><strong id="sidebarReviewWork">—</strong><span>推进</span></div>
+                    <div><strong id="sidebarReviewMood">—</strong><span>心情</span></div>
+                    <div><strong id="sidebarReviewStreak">—</strong><span>连续记录</span></div>
+                </div>
+                <a href="/review?mode=week">查看本周总结 <span>→</span></a>
+            </section>
         </aside>
 
         <!-- Main Content Area -->
@@ -99,16 +117,17 @@ $current_page = $current_page ?? 'home';
     <div class="toast-container" id="toastContainer"></div>
 
     <!-- Scripts -->
-    <script src="/assets/js/api.js"></script>
+    <script src="/assets/js/timezone.js?v=<?= filemtime(__DIR__ . '/../assets/js/timezone.js') ?>"></script>
+    <script src="/assets/js/api.js?v=<?= filemtime(__DIR__ . '/../assets/js/api.js') ?>"></script>
     <script src="/assets/js/modal.js"></script>
-    <script src="/assets/js/app.js"></script>
+    <script src="/assets/js/app.js?v=<?= filemtime(__DIR__ . '/../assets/js/app.js') ?>"></script>
     <?php if ($current_page === 'home'): ?>
     <script src="/assets/js/lunar.js"></script>
     <script src="/assets/js/task-card.js"></script>
-    <script src="/assets/js/calendar.js"></script>
-    <script src="/assets/js/ai-assistant.js"></script>
-    <script src="/assets/js/mood-note.js"></script>
-    <script src="/assets/js/home.js"></script>
+    <script src="/assets/js/calendar.js?v=<?= filemtime(__DIR__ . '/../assets/js/calendar.js') ?>"></script>
+    <script src="/assets/js/ai-assistant.js?v=<?= filemtime(__DIR__ . '/../assets/js/ai-assistant.js') ?>"></script>
+    <script src="/assets/js/mood-note.js?v=<?= filemtime(__DIR__ . '/../assets/js/mood-note.js') ?>"></script>
+    <script src="/assets/js/home.js?v=<?= filemtime(__DIR__ . '/../assets/js/home.js') ?>"></script>
     <?php elseif ($current_page === 'people'): ?>
     <script src="/assets/js/people.js"></script>
     <?php elseif ($current_page === 'tasks'): ?>
@@ -120,6 +139,10 @@ $current_page = $current_page ?? 'home';
     <?php elseif ($current_page === 'relationships'): ?>
     <script src="/assets/js/graph.js"></script>
     <script src="/assets/js/relationships.js"></script>
+    <?php elseif ($current_page === 'review'): ?>
+    <script src="/assets/js/review.js?v=<?= filemtime(__DIR__ . '/../assets/js/review.js') ?>"></script>
+    <?php elseif ($current_page === 'schedule'): ?>
+    <script src="/assets/js/schedule.js?v=<?= filemtime(__DIR__ . '/../assets/js/schedule.js') ?>"></script>
     <?php endif; ?>
 </body>
 </html>

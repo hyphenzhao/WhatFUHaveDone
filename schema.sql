@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     description TEXT,
     stage ENUM('in_progress', 'stage_complete', 'completed', 'failed') DEFAULT 'in_progress',
     stage_number INT DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
     archived TINYINT(1) DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -236,4 +237,53 @@ CREATE TABLE IF NOT EXISTS daily_mood_notes (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY unique_mood_note_date (note_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 21. AI 周期复盘报告 (cached AI review reports)
+CREATE TABLE IF NOT EXISTS ai_review_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    period_start DATE NOT NULL,
+    period_end DATE NOT NULL,
+    period_days INT NOT NULL,
+    period_mode VARCHAR(16) NOT NULL DEFAULT 'rolling_7',
+    analysis_version VARCHAR(64) NOT NULL DEFAULT 'legacy',
+    model VARCHAR(255) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_ai_review_period (period_mode, period_start, period_end, period_days)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 22. 智能日程（与仅有日期的 plans 分开）
+CREATE TABLE IF NOT EXISTS schedule_events (
+    id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    timezone VARCHAR(64) NOT NULL,
+    starts_at DATETIME NOT NULL COMMENT 'UTC',
+    duration_minutes SMALLINT UNSIGNED NOT NULL,
+    reminders JSON NOT NULL,
+    meeting_url VARCHAR(2000) NULL,
+    location VARCHAR(2000) NULL,
+    repeat_rule VARCHAR(10) NOT NULL,
+    repeat_until DATE NULL,
+    revision INT UNSIGNED NOT NULL DEFAULT 1,
+    deleted TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at DATETIME NOT NULL COMMENT 'UTC',
+    INDEX schedule_range (deleted, starts_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 23. 日历连接及逐日历的已同步版本
+CREATE TABLE IF NOT EXISTS schedule_calendar_connections (
+    provider VARCHAR(20) CHARACTER SET ascii PRIMARY KEY,
+    calendar_id VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    encrypted_token VARBINARY(8192) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS schedule_calendar_state (
+    provider VARCHAR(20) CHARACTER SET ascii NOT NULL,
+    calendar_id VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    event_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    synced_revision INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (provider, calendar_id, event_id),
+    FOREIGN KEY (event_id) REFERENCES schedule_events(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

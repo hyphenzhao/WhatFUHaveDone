@@ -64,6 +64,28 @@ const App = {
                 }
             });
         }
+
+        this.loadSidebarReview();
+    },
+
+    async loadSidebarReview() {
+        const root = document.getElementById('sidebarReview');
+        if (!root || typeof API === 'undefined') return;
+        try {
+            const response = await API.stats.review('week');
+            const summary = response.data?.summary || {};
+            document.getElementById('sidebarReviewWork').textContent = summary.work_count ?? '—';
+            document.getElementById('sidebarReviewMood').textContent = summary.mood_average === null || summary.mood_average === undefined
+                ? '—' : summary.mood_average;
+            document.getElementById('sidebarReviewStreak').textContent = summary.streak === undefined ? '—' : `${summary.streak}天`;
+            const change = summary.comparison?.work_change;
+            const range = document.getElementById('sidebarReviewRange');
+            if (change === null) range.textContent = '本周新增';
+            else if (typeof change === 'number' && change !== 0) range.textContent = `${change > 0 ? '↑' : '↓'}${Math.abs(change)}%`;
+            else range.textContent = '自然周';
+        } catch (error) {
+            root.classList.add('sidebar-review-unavailable');
+        }
     },
 
     setDate(dateStr) {
@@ -73,10 +95,7 @@ const App = {
 };
 
 function today() {
-    const d = new Date();
-    return d.getFullYear() + '-' +
-        String(d.getMonth() + 1).padStart(2, '0') + '-' +
-        String(d.getDate()).padStart(2, '0');
+    return WorklogTime.dateKey();
 }
 
 function formatDate(dateStr) {

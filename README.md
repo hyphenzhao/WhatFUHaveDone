@@ -184,6 +184,41 @@ define('DB_PASS', 'your_password');
 
 ## 功能概览
 
+### 数据复盘
+
+日程和基础复盘统计不需要额外 Skill。启用四柱 × 曲曲 AI 复盘时，部署端需自行提供获准使用的曲曲 Skill，入口文件为 `skills/ququ-perspective-main/SKILL.md`。缺少时，AI 复盘会提示配置，基础复盘仍可使用。
+
+### 🗓️ 智能日程
+
+左栏「智能日程」支持用一句中文录入会议或待办，核对双时区确认卡片后保存。默认按美国太平洋时间录入，写明「北京时间」时以中国当地日期解读。视图按美西日期组织，重复以录入时区的当地时刻为准。支持每天、每周、每月重复；编辑和删除应用到整组。原有任务计划不迁移、不改动。
+
+也可粘贴带「日期／时间／主题」或 `Date / Time / Subject` 行的通知或邀请邮件。明确字段优先于正文，无法识别的标题、日期或时间需在确认卡片里补全。保存的日程会按「时区设置」显示在首页月历的日期格中；点击时间块打开该日程。
+
+会议地点可以是会议室、地址或 HTTP(S) 链接；如果是混合会议，可同时填写线下地点和单独的线上会议链接。地点会随 `.ics` 导出与 Google Calendar 会议同步。
+
+支持单条和全部 `.ics` 导出。导入是一次性的，目标日历可能不保留提醒，且不会跟随网站自动改期或删除。
+
+WorkLog 不直接发送通知、短信或邮件。已同步的会议由 Google Calendar 通过日历弹窗提醒；导入 `.ics` 时，是否提醒取决于目标日历是否保留提醒及设备权限。
+
+**启用 Google Calendar（可选）**
+
+1. 在 Google Cloud 项目中启用 [Google Calendar API](https://developers.google.com/workspace/calendar/api/auth)，配置 OAuth 同意屏幕，创建类型为「Web 应用」的 [OAuth 客户端](https://developers.google.com/identity/protocols/oauth2/web-server)。授权重定向 URI 填入 `http://127.0.0.1:8080/api/schedule_calendar/callback`（本机）或受保护网站上同一路径的 HTTPS URL。测试模式请先添加自己的 Google 账号为测试用户；[外部测试应用的刷新令牌可能约 7 天过期](https://developers.google.com/identity/protocols/oauth2#expiration)。
+2. 给 PHP 服务进程配置以下环境变量并重启。凭据从部署的密钥管理器或**Web 根目录之外**的私有环境文件注入。不要放入仓库、页面、日志或聊天。
+
+   | 变量 | 内容 |
+   | --- | --- |
+   | `WORKLOG_GOOGLE_CLIENT_ID` | OAuth 客户端 ID |
+   | `WORKLOG_GOOGLE_CLIENT_SECRET` | OAuth 客户端密钥 |
+   | `WORKLOG_GOOGLE_REDIRECT_URI` | 与 Google Cloud 完全一致的回调 URI，也决定访问地址 |
+   | `WORKLOG_CALENDAR_TOKEN_KEY` | 独立的 32 字节 Base64 密钥（可使用 `openssl rand -base64 32` 在私密终端生成并保存在密钥管理器） |
+   | `WORKLOG_CALENDAR_OWNER` | 仅非本机部署必填；与 Web 服务器验证并设置的 `REMOTE_USER` 完全一致 |
+
+   Web 和后台脚本须使用同一套变量。支持本机回环或 HTTPS + 可信单用户服务器认证（不要将客户端请求头映射成 `REMOTE_USER`，也不要直接把现有个人站点暴露到公网）。PHP 需要 cURL 和 OpenSSL。数据库中的刷新令牌使用 AES-256-GCM 加密；妥善保留密钥，更换后须重新连接。
+3. 在智能日程页点击「连接 Google Calendar」并用本人账号授权。WorkLog 只请求创建和管理它自己日历的权限。点击「同步待处理变更」可将之前保存的会议同步过去；待办留在网站内。之后新增、改期以及删除会议会在本地保存后尝试同步。请在手机上选中「WorkLog · 智能日程」并开启日历应用通知。未指定提醒时默认提前 30 和 5 分钟；录入时指定的提醒优先。
+4. 如需在网页关闭后重试尚未同步的变更，在**运行网站的服务器**用 cron / launchd 周期运行 `php scripts/schedule-sync.php`，确保脚本使用同一环境变量。同步成功后提醒由 Google Calendar 发出，不需要网站、Mac 或浏览器继续运行。WorkLog → Google 为单向同步，请在 WorkLog 中改期或删除。断开连接只清除 WorkLog 中的令牌，不会删除 Google 里的日历或会议；可在 Google 账号里另外撤销授权。
+
+可用 `php tests/schedule.php` 运行本地单元测试；加 `--db` 验证数据库同步队列（测试事务回滚，不接触 Google）。
+
 ### 🏠 主页
 
 ```

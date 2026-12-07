@@ -62,6 +62,7 @@ const API = {
         get(id) { return API.get(`/tasks/${id}`); },
         create(data) { return API.post('/tasks', data); },
         update(id, data) { return API.put(`/tasks/${id}`, data); },
+        reorder(stage, orderedIds) { return API.put('/tasks/reorder', { stage, ordered_ids: orderedIds }); },
         remove(id) { return API.delete(`/tasks/${id}`); },
     },
 
@@ -94,6 +95,17 @@ const API = {
         results() { return API.get('/stats?type=results'); },
         calendar(month) { return API.get(`/stats?type=calendar&month=${month}`); },
         daily(date) { return API.get(`/stats?type=daily&date=${date}`); },
+        review(mode = 'week', anchor = '') {
+            // Keep numeric calls compatible with the original rolling-window API.
+            if (typeof mode === 'number') {
+                let legacyQuery = `/stats?type=review&days=${mode}`;
+                if (anchor) legacyQuery += `&end=${encodeURIComponent(anchor)}`;
+                return API.get(legacyQuery);
+            }
+            let query = `/stats?type=review&mode=${encodeURIComponent(mode)}`;
+            if (anchor) query += `&anchor=${encodeURIComponent(anchor)}`;
+            return API.get(query);
+        },
         workloadDetail(tagId) { return API.get(`/stats?type=workload_detail&tag_id=${tagId}`); },
         resultsDetail(tagId) { return API.get(`/stats?type=results_detail&tag_id=${tagId}`); },
     },
@@ -103,6 +115,7 @@ const API = {
         list(worklogId) { return API.get(`/worklog_notes?worklog_id=${worklogId}`); },
         listAll() { return API.get('/worklog_notes?latest_all=1'); },
         add(worklogId, content) { return API.post('/worklog_notes', { worklog_id: worklogId, content }); },
+        update(id, content) { return API.put(`/worklog_notes/${id}`, { content }); },
         remove(id) { return API.delete(`/worklog_notes/${id}`); },
     },
 
@@ -110,6 +123,19 @@ const API = {
     moodNotes: {
         get(date) { return API.get(`/mood_notes?date=${encodeURIComponent(date)}`); },
         save(date, mood, content) { return API.post('/mood_notes', { date, mood, content }); },
+    },
+
+    // --- AI Review Analysis ---
+    reviewAnalysis: {
+        get(mode = 'week', anchor = '') {
+            let query = `/review_analysis?mode=${encodeURIComponent(mode)}`;
+            if (anchor) query += `&anchor=${encodeURIComponent(anchor)}`;
+            return API.get(query);
+        },
+        generate(mode = 'week', anchor = '') {
+            return API.post('/review_analysis', { mode, anchor: anchor || today() });
+        },
+        archive() { return API.get('/review_analysis?archive=1'); },
     },
 
     // --- Weather ---

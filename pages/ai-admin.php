@@ -24,7 +24,7 @@ $page_content = <<<'HTML'
     </div>
     <div class="form-group" id="apiKeyGroup">
         <label>API Key</label>
-        <input type="password" class="form-input" id="aiApiKey" placeholder="DeepSeek API Key（Ollama 本地无需填写）">
+        <input type="password" class="form-input" id="aiApiKey" placeholder="留空则保留已保存的 Key">
     </div>
     <div class="form-group">
         <label>模型名称</label>
@@ -100,6 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         try {
             const res = await API.post('/ai/config/test', {
+                provider: document.getElementById('aiProvider').value,
                 endpoint: document.getElementById('aiEndpoint').value.trim(),
                 api_key: document.getElementById('aiApiKey').value,
                 model: document.getElementById('aiModel').value.trim(),

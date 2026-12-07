@@ -2,10 +2,13 @@
  * Calendar date picker component
  */
 const Calendar = {
-    currentYear: new Date().getFullYear(),
-    currentMonth: new Date().getMonth() + 1, // 1-12
+    currentYear: Number(App.selectedDate.slice(0, 4)),
+    currentMonth: Number(App.selectedDate.slice(5, 7)), // 1-12
     calendarData: {}, // date -> [events]
     calendarMeta: {}, // date -> { lunar_month, lunar_day, solar_term, holiday_name, is_holiday, is_workday }
+    scheduleDays: new Map(),
+    _scheduleLoad: null,
+    _monthRequest: 0,
     _eventsBound: false,
 
     async init() {
@@ -17,21 +20,58 @@ const Calendar = {
         }
     },
 
-    async loadMonth() {
+    async loadMonth(refreshSchedule = false) {
+        const sequence = ++this._monthRequest;
         const monthStr = `${this.currentYear}-${String(this.currentMonth).padStart(2, '0')}`;
-        try {
-            const [calRes, metaRes] = await Promise.all([
-                API.stats.calendar(monthStr),
-                API.calendarMeta.month(monthStr),
-            ]);
-            this.calendarData = calRes.data?.days || {};
-            this.calendarMeta = metaRes.data?.days || {};
-            App.currentMonth = monthStr;
-        } catch (e) {
-            this.calendarData = {};
-            this.calendarMeta = {};
-            console.error('Failed to load calendar:', e);
+        const [calendar, meta, schedule] = await Promise.allSettled([
+            API.stats.calendar(monthStr),
+            API.calendarMeta.month(monthStr),
+            this.loadSchedule(monthStr, refreshSchedule),
+        ]);
+        if (sequence !== this._monthRequest) return false;
+        this.calendarData = calendar.value?.data?.days || {};
+        this.calendarMeta = meta.value?.data?.days || {};
+        this.scheduleDays = this.groupSchedule(schedule.value?.data);
+        const status = document.getElementById('calendarScheduleStatus');
+        if (status) status.textContent = schedule.status === 'rejected' ? '暂时无法加载智能日程；任务记录仍可查看。' : '';
+        App.currentMonth = monthStr;
+        return true;
+    },
+
+    loadSchedule(month, force) {
+        if (!/^20\d{2}-/.test(month)) return null;
+        if (!force && this._scheduleLoad?.month === month) return this._scheduleLoad.promise;
+        const request = { month };
+        request.promise = API.get('/schedule/calendar?' + new URLSearchParams({ month })).catch(error => {
+            if (this._scheduleLoad === request) this._scheduleLoad = null;
+            throw error;
+        });
+        this._scheduleLoad = request;
+        return request.promise;
+    },
+
+    groupSchedule(data) {
+        const days = new Map();
+        if (!data) return days;
+        const zone = data.timezone;
+        for (const occurrence of data.occurrences) {
+            const event = data.events[occurrence.id];
+            if (!event) continue;
+            const start = new Date(occurrence.start);
+            const end = new Date(occurrence.end);
+            const first = WorklogTime.dateKey(start, zone);
+            const last = WorklogTime.dateKey(new Date(end.getTime() - 1), zone);
+            const endKey = WorklogTime.dateKey(end, zone);
+            const date = WorklogTime.dateKey(start, 'America/Los_Angeles');
+            const href = '/schedule?' + new URLSearchParams({ date, event: occurrence.id });
+            for (let day = first < data.from ? data.from : first; day <= last && day < data.to; day = WorklogTime.shiftDate(day, 1)) {
+                const from = day === first ? WorklogTime.clock(start, true, zone) : '00:00';
+                const to = endKey === day ? WorklogTime.clock(end, true, zone) : '24:00';
+                if (!days.has(day)) days.set(day, []);
+                days.get(day).push({ href, title: event.title, todo: event.kind === 'todo', from, to, continued: day !== first });
+            }
         }
+        return days;
     },
 
     render() {
@@ -40,10 +80,9 @@ const Calendar = {
 
         const year = this.currentYear;
         const month = this.currentMonth;
-        const firstDay = new Date(year, month - 1, 1);
-        const lastDay = new Date(year, month, 0);
-        const daysInMonth = lastDay.getDate();
-        const startDow = firstDay.getDay(); // 0=Sun
+        const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+        const first = monthKey + '-01';
+        const start = WorklogTime.shiftDate(first, -new Date(first + 'T00:00:00Z').getUTCDay());
         const todayStr = today();
 
         // Month label
@@ -54,37 +93,17 @@ const Calendar = {
         const dayHeaders = ['日', '一', '二', '三', '四', '五', '六'];
         let html = dayHeaders.map((hdr, i) => `<div class="calendar-day-header${i === 0 || i === 6 ? ' weekend-header' : ''}">${hdr}</div>`).join('');
 
-        // Previous month fill
-        const prevLastDay = new Date(year, month - 1, 0).getDate();
-        for (let i = startDow - 1; i >= 0; i--) {
-            const d = prevLastDay - i;
-            const dow = startDow - 1 - i;
-            const dateStr = `${year}-${String(month - 1 || 12).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            html += this._renderDay(d, dateStr, true, dow);
-        }
-
-        // Current month
-        for (let d = 1; d <= daysInMonth; d++) {
-            const dow = (startDow + d - 1) % 7;
-            const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            html += this._renderDay(d, dateStr, false, dow);
-        }
-
-        // Next month fill
-        const remaining = 42 - (startDow + daysInMonth); // 6 rows × 7 cols
-        for (let d = 1; d <= remaining; d++) {
-            const dow = (startDow + daysInMonth + d - 1) % 7;
-            const nextMonth = month === 12 ? 1 : month + 1;
-            const nextYear = month === 12 ? year + 1 : year;
-            const dateStr = `${nextYear}-${String(nextMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            html += this._renderDay(d, dateStr, true, dow);
+        for (let i = 0; i < 42; i++) {
+            const dateStr = WorklogTime.shiftDate(start, i);
+            html += this._renderDay(Number(dateStr.slice(-2)), dateStr, !dateStr.startsWith(monthKey), i % 7);
         }
 
         document.getElementById('calendarGrid').innerHTML = html;
 
         // Bind click events
         document.querySelectorAll('.calendar-day.current-month').forEach(el => {
-            el.addEventListener('click', () => {
+            el.addEventListener('click', event => {
+                if (event.target.closest('.calendar-schedule')) return;
                 const dateStr = el.dataset.date;
                 document.querySelectorAll('.calendar-day').forEach(d => d.classList.remove('selected'));
                 el.classList.add('selected');
@@ -101,6 +120,22 @@ const Calendar = {
         // Highlight selected date
         const selectedEl = document.querySelector(`.calendar-day[data-date="${App.selectedDate}"]`);
         if (selectedEl) selectedEl.classList.add('selected');
+    },
+
+    _renderSchedule(date) {
+        const blocks = this.scheduleDays.get(date);
+        if (!blocks?.length) return '';
+        const renderBlock = block => {
+            const caption = block.from + '–' + block.to + ' ' + (block.continued ? '续 · ' : '') + block.title;
+            const title = escapeHtml(caption).replace(/"/g, '&quot;');
+            return `<a class="calendar-time-block${block.todo ? ' is-todo' : ''}" href="${block.href}" title="${title}" aria-label="${title}">
+                <span class="calendar-block-time">${block.from}<span class="calendar-block-end">–${block.to}</span></span>
+                <span class="calendar-block-title">${block.continued ? '续 · ' : ''}${escapeHtml(block.title)}</span>
+            </a>`;
+        };
+        const more = blocks.length > 3
+            ? `<details><summary>另有 ${blocks.length - 3} 项</summary>${blocks.slice(3).map(renderBlock).join('')}</details>` : '';
+        return `<div class="calendar-schedule">${blocks.slice(0, 3).map(renderBlock).join('')}${more}</div>`;
     },
 
     _renderDay(dayNum, dateStr, isOtherMonth, dow) {
@@ -129,7 +164,6 @@ const Calendar = {
         // Check if there are work logs for this date
         const hasWork = uniqueEvents.some(e => e.event_type === 'work');
         const hasResult = uniqueEvents.some(e => e.event_type === 'result');
-        const hasPlan = uniqueEvents.some(e => e.event_type === 'plan');
         let bgStyle = '';
         if (hasWork && hasResult) bgStyle = 'background:linear-gradient(135deg, rgba(59,130,246,0.08), rgba(245,158,11,0.08));';
 
@@ -170,6 +204,7 @@ const Calendar = {
                 ${holidayHtml}
                 ${workdayHtml}
                 <div class="calendar-dots">${dotsHtml}</div>
+                ${this._renderSchedule(dateStr)}
             </div>
         `;
     },
@@ -181,8 +216,7 @@ const Calendar = {
                 this.currentMonth = 12;
                 this.currentYear--;
             }
-            await this.loadMonth();
-            this.render();
+            if (await this.loadMonth()) this.render();
         });
 
         document.getElementById('calNext').addEventListener('click', async () => {
@@ -191,18 +225,21 @@ const Calendar = {
                 this.currentMonth = 1;
                 this.currentYear++;
             }
-            await this.loadMonth();
-            this.render();
+            if (await this.loadMonth()) this.render();
         });
 
         document.getElementById('calToday').addEventListener('click', async () => {
-            this.currentYear = new Date().getFullYear();
-            this.currentMonth = new Date().getMonth() + 1;
-            App.setDate(today());
-            await this.loadMonth();
+            const date = today();
+            this.currentYear = Number(date.slice(0, 4));
+            this.currentMonth = Number(date.slice(5, 7));
+            App.setDate(date);
+            if (!await this.loadMonth()) return;
             this.render();
-            if (typeof loadDailyStatus === 'function') loadDailyStatus(today());
+            if (typeof loadDailyStatus === 'function') loadDailyStatus(date);
             if (typeof loadRightPanel === 'function') loadRightPanel();
+        });
+        window.addEventListener('pageshow', async event => {
+            if (event.persisted && await this.loadMonth(true)) this.render();
         });
     },
 };

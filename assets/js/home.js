@@ -1240,6 +1240,7 @@ async function refreshAll() {
             _refreshPending = false;
             // A mutation happened: drop cached data that can change (weather is kept).
             ['stats:', 'tasks:', 'worklogs:', 'notes:', 'mail:', 'bazi:'].forEach(p => DayCache.clear(p));
+            if (typeof WorkDiary !== 'undefined' && WorkDiary.cache) WorkDiary.cache.clear();
             await Promise.all([
                 loadRightPanel(),
                 loadLeaderboards(getActivePeriod()),

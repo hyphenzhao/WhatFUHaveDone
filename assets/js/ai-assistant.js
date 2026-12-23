@@ -278,7 +278,7 @@ const AiChat = {
     },
 
     _isLongTask(text) {
-        return !!this.context || /八字|命理|紫微|运势|侧写|简历|生肖|生辰|五行|流年|流月|大运|奇门|风水|邮件|邮箱|email|mail|附件|逐封|逐个|汇总|整理|相关度/i.test(text || '');
+        return !!this.context || /八字|命理|紫微|运势|侧写|简历|生肖|生辰|五行|流年|流月|大运|奇门|风水|邮件|邮箱|email|mail|附件|逐封|逐个|汇总|整理|相关度|日报|周报|月报|年报|报告|印象快照|基础印象|阶段性印象|增量印象/i.test(text || '');
     },
 
     // ===== SENDING =====
@@ -446,15 +446,40 @@ const AiChat = {
     },
 
     // ===== CONFIRMATION (inline card, so it works inside modals too) =====
-    _toolIcons: { create_task:'➕', update_task:'✏️', delete_task:'🗑️', create_person:'➕', update_person:'✏️', create_tag:'➕', update_tag:'✏️',
-                  toggle_worklog:'📝', add_plan:'📅', add_result_log:'🏆', update_worklog_duration:'⏱️', add_worklog_note:'📝', save_bazi_analysis:'🔮',
-                  mark_email:'🏷️', send_email:'📤', add_mail_account:'📮', update_mail_account:'📮', remove_mail_account:'🗑️',
-                  update_email_analysis:'✏️', highlight_text:'🖍', clear_text_highlights:'🗑️' },
-    _toolNames: { create_task:'创建任务', update_task:'更新任务', delete_task:'删除任务', create_person:'创建人物', update_person:'更新人物',
-                  create_tag:'创建标签', update_tag:'更新标签', toggle_worklog:'切换工作量', add_plan:'添加计划', add_result_log:'添加成果记录',
-                  update_worklog_duration:'更新工作时长', add_worklog_note:'添加工作备注', save_bazi_analysis:'保存八字分析',
-                  mark_email:'标记邮件', send_email:'发送邮件', add_mail_account:'添加邮箱账户', update_mail_account:'修改邮箱账户', remove_mail_account:'删除邮箱账户',
-                  update_email_analysis:'校正邮件分析', highlight_text:'荧光笔高亮正文', clear_text_highlights:'清除正文高亮' },
+    _toolIcons: {
+        create_task:'➕', update_task:'✏️', delete_task:'🗑️', reorder_tasks:'🔢',
+        snooze_routine_task:'⏰', ignore_routine_task:'⏭️', link_task_mail:'🔗',
+        add_plan:'📅', update_plan:'🗓️', complete_plan:'✅', delete_plan:'🗑️',
+        toggle_worklog:'📝', update_worklog_duration:'⏱️', add_worklog_note:'📝', delete_worklog_note:'🗑️',
+        add_diary_entry:'✍️', update_diary_entry:'✏️', delete_diary_entry:'🗑️',
+        create_person:'➕', update_person:'✏️', delete_person:'🗑️',
+        create_tag:'➕', update_tag:'✏️', delete_tag:'🗑️',
+        create_result:'🏆', update_result:'✏️', delete_result:'🗑️', add_result_log:'🏆', delete_result_log:'🗑️',
+        generate_report:'📊', delete_report:'🗑️', delete_attachment:'🗑️',
+        set_weather_location:'📍', save_calendar_meta:'📅', save_bazi_analysis:'🔮', toggle_skill:'🧩',
+        update_user_profile:'👤', update_profile_document:'📄', delete_profile_document:'🗑️',
+        generate_impression_snapshot:'🧾', delete_impression_snapshot:'🗑️',
+        mark_email:'🏷️', delete_email:'🗑️', send_email:'📤',
+        add_mail_account:'📮', update_mail_account:'📮', remove_mail_account:'🗑️',
+        update_email_analysis:'✏️', highlight_text:'🖍', clear_text_highlights:'🗑️',
+    },
+    _toolNames: {
+        create_task:'创建任务', update_task:'更新任务', delete_task:'删除任务', reorder_tasks:'调整任务优先级',
+        snooze_routine_task:'延期常规任务提醒', ignore_routine_task:'忽略本次常规提醒', link_task_mail:'关联/校正任务邮件',
+        add_plan:'添加计划', update_plan:'修改计划', complete_plan:'完成计划', delete_plan:'删除计划',
+        toggle_worklog:'切换工作量', update_worklog_duration:'更新工作时长', add_worklog_note:'添加工作备注', delete_worklog_note:'删除工作备注',
+        add_diary_entry:'记录工作日记', update_diary_entry:'修改工作日记', delete_diary_entry:'删除工作日记',
+        create_person:'创建人物', update_person:'更新人物', delete_person:'删除人物',
+        create_tag:'创建标签', update_tag:'更新标签', delete_tag:'删除标签',
+        create_result:'创建成果', update_result:'更新成果', delete_result:'删除成果', add_result_log:'记录成果产出', delete_result_log:'删除成果记录',
+        generate_report:'生成周期报告', delete_report:'删除周期报告', delete_attachment:'删除附件',
+        set_weather_location:'设置天气城市', save_calendar_meta:'保存日历元数据', save_bazi_analysis:'保存八字分析', toggle_skill:'启停 AI 技能',
+        update_user_profile:'更新个人侧写', update_profile_document:'更新身份文档', delete_profile_document:'删除身份文档',
+        generate_impression_snapshot:'生成 AI 印象快照', delete_impression_snapshot:'删除印象快照',
+        mark_email:'标记邮件', delete_email:'删除邮件', send_email:'发送邮件',
+        add_mail_account:'添加邮箱账户', update_mail_account:'修改邮箱账户', remove_mail_account:'删除邮箱账户',
+        update_email_analysis:'校正邮件分析', highlight_text:'荧光笔高亮正文', clear_text_highlights:'清除正文高亮',
+    },
 
     /** Tools whose confirmation card needs a secret typed by the user (never sent through the LLM). */
     _secretFor(call) {
@@ -533,6 +558,15 @@ const AiChat = {
             if (!hasNext && approved) {
                 if (typeof refreshAll === 'function') await refreshAll();
                 if (typeof Mail !== 'undefined' && Mail.refreshAfterAi) Mail.refreshAfterAi();
+                if (typeof loadTasks === 'function') await loadTasks();
+                if (typeof loadPeople === 'function') await loadPeople();
+                if (typeof loadTags === 'function') await loadTags();
+                if (typeof loadResults === 'function') await loadResults();
+                if (typeof Reports !== 'undefined' && typeof Reports.loadStats === 'function') await Reports.loadStats();
+                if (typeof IM !== 'undefined' && typeof IM.loadTasks === 'function' && document.getElementById('imApp')) await IM.loadTasks();
+                if (typeof loadDocs === 'function') loadDocs();
+                if (typeof loadImpressions === 'function') loadImpressions();
+                if (typeof loadSnapshots === 'function') loadSnapshots();
                 Toast.success('操作已完成');
             }
         } catch (e) {
@@ -552,21 +586,37 @@ const AiChat = {
     async _showStep(step) {
         const div = document.createElement('div');
         div.className = 'ai-step';
-        const names = { list_tasks:'拉取任务列表', get_task:'获取任务详情', list_people:'拉取人员信息', get_person:'获取人物详情', list_tags:'拉取标签',
-            list_results:'拉取成果', get_worklogs_by_date:'拉取工作量', get_workload_stats:'拉取工作量统计',
-            get_results_stats:'拉取成果统计', get_calendar_data:'拉取日历数据', get_daily_status:'拉取当日状态',
-            get_relationships:'拉取人际关系', create_task:'创建任务', update_task:'更新任务', delete_task:'删除任务', toggle_worklog:'记录工作量',
-            add_plan:'添加计划', add_result_log:'记录成果', get_weather:'读取天气', get_worklog_notes:'读取工作备注',
-            add_worklog_note:'添加工作备注', update_worklog_duration:'更新工作时长', get_user_profile:'读取个人侧写', get_bazi_analysis:'读取八字分析',
-            save_bazi_analysis:'保存八字分析', get_calendar_meta:'读取黄历', create_person:'创建人物', update_person:'更新人物', create_tag:'创建标签', update_tag:'更新标签',
-            get_profile_documents:'读取身份文档', get_profile_document_text:'读取文档内容', list_impressions:'读取侧写印象',
-            remember_about_user:'更新侧写', forget_impression:'删除侧写条目',
-            list_mail_accounts:'读取邮箱账户', search_emails:'搜索邮件', get_email:'读取邮件', get_email_analysis:'读取邮件分析',
-            analyze_email:'AI 分析邮件', analyze_emails_by_date:'批量分析邮件', mark_email:'标记邮件', send_email:'发送邮件',
+        const names = {
+            list_tasks:'拉取任务列表', get_task:'获取任务详情', create_task:'创建任务', update_task:'更新任务', delete_task:'删除任务',
+            reorder_tasks:'调整任务优先级', snooze_routine_task:'延期常规提醒', ignore_routine_task:'忽略常规提醒',
+            match_task_mails:'匹配任务相关邮件', link_task_mail:'关联任务邮件',
+            list_plans:'读取日程计划', add_plan:'添加计划', update_plan:'修改计划', complete_plan:'完成计划', delete_plan:'删除计划',
+            toggle_worklog:'记录工作量', get_worklogs_by_date:'拉取当日工作量', get_worklogs_by_task:'拉取任务工作量',
+            update_worklog_duration:'更新工作时长', get_worklog_notes:'读取工作备注', add_worklog_note:'添加工作备注', delete_worklog_note:'删除工作备注',
+            list_diary_entries:'读取工作日记', add_diary_entry:'记录工作日记', update_diary_entry:'修改工作日记', delete_diary_entry:'删除工作日记',
+            list_people:'拉取人员信息', get_person:'获取人物详情', create_person:'创建人物', update_person:'更新人物', delete_person:'删除人物',
+            get_relationships:'拉取人际关系图谱',
+            list_tags:'拉取标签', create_tag:'创建标签', update_tag:'更新标签', delete_tag:'删除标签',
+            list_results:'拉取成果列表', get_result:'获取成果详情', create_result:'创建成果', update_result:'更新成果', delete_result:'删除成果',
+            list_result_logs:'拉取成果记录', add_result_log:'记录成果产出', delete_result_log:'删除成果记录',
+            get_workload_stats:'拉取工作量统计', get_results_stats:'拉取成果统计', get_workload_detail:'拉取标签工作量明细', get_results_detail:'拉取标签成果明细',
+            get_calendar_data:'拉取日历数据', get_daily_status:'拉取当日状态',
+            list_reports:'拉取周期报告列表', get_report:'读取周期报告', generate_report:'生成周期报告', delete_report:'删除周期报告',
+            list_attachments:'列出附件', get_attachment_text:'读取附件文本', delete_attachment:'删除附件',
+            get_weather:'读取天气', set_weather_location:'设置天气城市', get_calendar_meta:'读取黄历', save_calendar_meta:'保存日历元数据',
+            get_bazi_analysis:'读取八字分析', save_bazi_analysis:'保存八字分析', list_skills:'拉取 AI 技能', toggle_skill:'启停 AI 技能',
+            get_user_profile:'读取个人侧写', update_user_profile:'更新个人侧写',
+            get_profile_documents:'读取身份文档', get_profile_document_text:'读取文档内容', update_profile_document:'更新身份文档', delete_profile_document:'删除身份文档',
+            list_impressions:'读取侧写印象', remember_about_user:'更新侧写', forget_impression:'删除侧写条目',
+            get_impression_snapshots:'读取印象快照', generate_impression_snapshot:'生成印象快照', delete_impression_snapshot:'删除印象快照',
+            list_mail_accounts:'读取邮箱账户', list_mail_folders:'读取邮箱文件夹', get_daily_emails:'读取当日邮件',
+            search_emails:'搜索邮件', get_email:'读取邮件', get_email_analysis:'读取邮件分析',
+            analyze_email:'AI 分析邮件', analyze_emails_by_date:'批量分析邮件', mark_email:'标记邮件', delete_email:'删除邮件', send_email:'发送邮件',
             get_mail_presets:'读取邮箱预设', add_mail_account:'添加邮箱账户', update_mail_account:'修改邮箱账户', test_mail_account:'测试邮箱连接',
             sync_mail_account:'收取邮件', remove_mail_account:'删除邮箱账户',
             open_email:'打开邮件', update_email_analysis:'校正邮件分析',
-            highlight_text:'荧光笔高亮正文', list_text_highlights:'读取正文高亮', clear_text_highlights:'清除正文高亮' };
+            highlight_text:'荧光笔高亮正文', list_text_highlights:'读取正文高亮', clear_text_highlights:'清除正文高亮',
+        };
         if (step.type === 'think') {
             div.innerHTML = `<span class="ai-step-icon">💭</span> <span>${escapeHtml(step.content)}</span>`;
         } else if (step.type === 'tool') {
@@ -591,7 +641,7 @@ const AiChat = {
     },
 
     _addWelcome() {
-        this._addMsg('assistant', '你好！我是你的科研工作智能助手，在主页、邮箱、报告等各处都是同一个我。\n\n我可以帮你：\n- **查询/分析**：任务、人员、成果、工作量、日历\n- **邮件**：读取、整理邮件与附件，判断与你的相关度，起草回复\n- **记忆**：在交流中逐步了解你的职称、职位与工作重心（可在“个人侧写”查看）\n- **操作**：创建/更新任务、记录工作量、发送邮件等（需你确认后执行）\n\n请问有什么可以帮你的？', true);
+        this._addMsg('assistant', '你好！我是你的科研工作智能助手，在主页、任务、日记、报告、邮箱、侧写等各处都是同一个我。\n\n我可以帮你：\n- **任务与日程**：创建/编辑任务（含截止日期、重要/必要度、优先级排序、会议与常规周期提醒）、安排/修改/完成日程计划\n- **工作量与日记**：记录工作量与备注、撰写/修改工作日记、管理人物/标签/成果与周期报告\n- **邮件**：读取、整理邮件与附件，关联到任务，划出重点并起草回复\n- **记忆与侧写**：在交流中维护你的个人侧写、身份文档与印象快照\n\n请问有什么可以帮你的？', true);
     },
 
     _showTyping() {
@@ -630,7 +680,24 @@ const AiChat = {
 
     _fmtArgs(name, args) {
         const p = [];
+        if (args.id !== undefined && !['update_email_analysis', 'add_mail_account', 'update_mail_account', 'remove_mail_account'].includes(name)) {
+            const idLabel = {
+                update_task:'任务ID', delete_task:'任务ID', snooze_routine_task:'任务ID', ignore_routine_task:'任务ID',
+                update_plan:'计划ID', complete_plan:'计划ID', delete_plan:'计划ID',
+                update_worklog_duration:'工作量ID', delete_worklog_note:'备注ID',
+                update_diary_entry:'日记ID', delete_diary_entry:'日记ID',
+                update_person:'人物ID', delete_person:'人物ID',
+                update_tag:'标签ID', delete_tag:'标签ID',
+                update_result:'成果ID', delete_result:'成果ID', delete_result_log:'产出记录ID',
+                delete_report:'报告ID', delete_attachment:'附件ID',
+                update_profile_document:'文档ID', delete_profile_document:'文档ID', delete_impression_snapshot:'快照ID',
+                mark_email:'邮件ID', delete_email:'邮件ID', highlight_text:'邮件ID', clear_text_highlights:'邮件ID',
+                toggle_skill:'技能ID',
+            }[name] || 'ID';
+            p.push(`${idLabel}: ${escapeHtml(String(args.id))}`);
+        }
         if (args.name) p.push(`名称: ${escapeHtml(args.name)}`);
+        if (args.title) p.push(`标题: ${escapeHtml(args.title)}`);
         if (args.task_type) {
             const tm = { meeting: '会议（结束后自动完成）', routine: '常规性任务', general: '一般任务' };
             p.push(`分类: ${tm[args.task_type] || escapeHtml(args.task_type)}`);
@@ -641,22 +708,90 @@ const AiChat = {
                 : '';
             p.push(`提醒周期: ${args.routine_freq === 'none' ? '不设置周期' : escapeHtml(sched || args.routine_freq)}`);
         }
+        if (args.deadline !== undefined) p.push(`截止日期: ${args.deadline === '' ? '(清除)' : escapeHtml(String(args.deadline))}`);
+        if (args.priority !== undefined) p.push(`优先级: ${escapeHtml(String(args.priority))}`);
+        if (args.importance !== undefined) p.push(`重要度: ${escapeHtml(String(args.importance))}/5`);
+        if (args.necessity !== undefined) p.push(`必要度: ${escapeHtml(String(args.necessity))}/5`);
+        if (args.usefulness !== undefined) p.push(`有用度: ${escapeHtml(String(args.usefulness))}/5`);
+        if (args.closeness !== undefined) p.push(`亲密度: ${escapeHtml(String(args.closeness))}/5`);
+        if (args.location !== undefined && args.location !== '') p.push(`地点: ${escapeHtml(args.location)}`);
         if (args.description) p.push(`描述: ${escapeHtml(args.description)}`);
         if (args.stage) { const m={in_progress:'进行中',stage_complete:'阶段性完成',completed:'已完成',failed:'失败/放弃'}; p.push(`阶段: ${m[args.stage]||args.stage}`); }
+        if (args.stage_number !== undefined) p.push(`阶段序号: 第 ${escapeHtml(String(args.stage_number))} 阶段`);
         if (args.archived !== undefined) p.push(`归档: ${args.archived?'是':'否'}`);
-        if (args.color) p.push(`颜色: <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${args.color};vertical-align:middle;"></span> ${args.color}`);
-        if (args.task_id) p.push(`任务ID: ${args.task_id}`);
-        if (args.date) p.push(`日期: ${args.date}`);
-        if (args.planned_date) p.push(`计划日期: ${args.planned_date}`);
+        if (args.color) p.push(`颜色: <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${escapeHtml(args.color)};vertical-align:middle;"></span> ${escapeHtml(args.color)}`);
+        if (args.quantity !== undefined) p.push(`数量: ${escapeHtml(String(args.quantity))}`);
+        if (args.level) p.push(`等级: ${escapeHtml(args.level)}`);
+        if (args.task_id) p.push(`任务ID: ${escapeHtml(String(args.task_id))}`);
+        if (args.worklog_id) p.push(`工作量ID: ${escapeHtml(String(args.worklog_id))}`);
+        if (args.result_id) p.push(`成果ID: ${escapeHtml(String(args.result_id))}`);
+        if (args.message_id) p.push(`邮件ID: ${escapeHtml(String(args.message_id))}`);
+        if (args.status && name === 'link_task_mail') {
+            const sm = { confirmed: '确认关联', rejected: '排除不相关', ai: 'AI 建议' };
+            p.push(`状态: ${sm[args.status] || escapeHtml(args.status)}`);
+        }
+        if (args.reason) p.push(`说明: ${escapeHtml(args.reason)}`);
+        if (args.ids && Array.isArray(args.ids)) p.push(`目标顺序: [${args.ids.map(x => '#' + escapeHtml(String(x))).join(' → ')}]`);
+        if (args.position !== undefined) p.push(`目标排位: 第 ${escapeHtml(String(args.position))} 位`);
+        if (name === 'snooze_routine_task') {
+            const parts = [];
+            if (args.days) parts.push(`${args.days} 天`);
+            if (args.hours) parts.push(`${args.hours} 小时`);
+            if (parts.length) p.push(`延期: ${escapeHtml(parts.join(' '))}`);
+        }
+        if (args.date) p.push(`日期: ${escapeHtml(String(args.date))}`);
+        if (args.entry_date) p.push(`日记日期: ${escapeHtml(String(args.entry_date))}`);
+        if (args.planned_date) p.push(`计划日期: ${escapeHtml(String(args.planned_date))}`);
+        if (args.plan_time !== undefined || args.plan_end_time !== undefined) {
+            const pt = args.plan_time || '';
+            const pet = args.plan_end_time || '';
+            p.push(`计划时间: ${pt ? escapeHtml(pt + (pet ? ' - ' + pet : '')) : '全天'}`);
+        }
+        if (args.duration !== undefined) p.push(`耗时: ${args.duration === '' ? '(清除)' : escapeHtml(String(args.duration))}`);
+        if (args.content) p.push(`内容: <div class="confirm-body-preview">${escapeHtml(String(args.content))}</div>`);
         if (args.relationship) p.push(`关系: ${escapeHtml(args.relationship)}`);
-        if (args.id && (name === 'mark_email')) p.push(`邮件ID: ${args.id}`);
+        if (args.bio) p.push(`简介: ${escapeHtml(args.bio)}`);
+        if (args.people_ids && Array.isArray(args.people_ids)) p.push(`受益人ID: ${escapeHtml(args.people_ids.join(', ') || '(清空)')}`);
+        if (args.tag_ids && Array.isArray(args.tag_ids)) p.push(`标签ID: ${escapeHtml(args.tag_ids.join(', ') || '(清空)')}`);
+        if (args.result_ids && Array.isArray(args.result_ids)) p.push(`成果ID: ${escapeHtml(args.result_ids.join(', ') || '(清空)')}`);
+        if (args.period_type) {
+            const pm = { daily: '日报', weekly: '周报', monthly: '月报', yearly: '年报' };
+            p.push(`周期类型: ${pm[args.period_type] || escapeHtml(args.period_type)}`);
+        }
+        if (args.period_key) p.push(`周期: ${escapeHtml(args.period_key)}`);
+        if (args.note) p.push(`额外说明: ${escapeHtml(args.note)}`);
+        if (args.kind) {
+            const km = { base: '基础印象', stage: '阶段性印象', incremental: '增量印象', cv: '简历', other: '其他' };
+            p.push(`类型: ${km[args.kind] || escapeHtml(args.kind)}`);
+        }
+        if (args.is_primary !== undefined) p.push(`设为主文档: ${args.is_primary ? '是' : '否'}`);
+        if (args.city) p.push(`城市: ${escapeHtml(args.city)} (${escapeHtml(String(args.lat))}, ${escapeHtml(String(args.lon))})`);
+        if (args.dates && Array.isArray(args.dates)) p.push(`日期条数: ${args.dates.length} 天`);
+        if (args.type && name === 'save_bazi_analysis') p.push(`类型: ${escapeHtml(args.type)}${args.gan_zhi ? ' · ' + escapeHtml(args.gan_zhi) : ''}`);
+        if (args.analysis) p.push(`解析: <div class="confirm-body-preview">${escapeHtml(String(args.analysis))}</div>`);
+        if (args.enabled !== undefined && name === 'toggle_skill') p.push(`状态: ${args.enabled ? '启用' : '停用'}`);
+        if (name === 'update_user_profile') {
+            const pMap = { name:'姓名', gender:'性别', shengxiao:'生肖', birth_date:'生日', birth_time:'时辰', birth_place:'出生地', resume:'简介', goals:'目标', bazi_year:'年柱', bazi_month:'月柱', bazi_day:'日柱', bazi_time:'时柱', shishen:'八字命盘', nayin:'纳音', dayun:'紫微命盘' };
+            for (const [k, label] of Object.entries(pMap)) {
+                if (args[k] !== undefined && k !== 'name') {
+                    const v = String(args[k]);
+                    p.push(`${label}: ${v.length > 80 ? '(已更新)' : escapeHtml(v)}`);
+                }
+            }
+        }
         if (args.seen !== undefined) p.push(`已读: ${args.seen ? '是' : '否'}`);
         if (args.flagged !== undefined) p.push(`星标: ${args.flagged ? '是' : '否'}`);
+        if (args.highlight_id) p.push(`高亮ID: ${escapeHtml(String(args.highlight_id))}`);
+        if (args.snippets && Array.isArray(args.snippets)) p.push(`高亮片段: ${args.snippets.length} 处`);
         if (args.to) p.push(`收件人: ${escapeHtml(Array.isArray(args.to) ? args.to.join(', ') : String(args.to))}`);
         if (args.cc && (Array.isArray(args.cc) ? args.cc.length : args.cc)) p.push(`抄送: ${escapeHtml(Array.isArray(args.cc) ? args.cc.join(', ') : String(args.cc))}`);
+        if (args.bcc && (Array.isArray(args.bcc) ? args.bcc.length : args.bcc)) p.push(`密送: ${escapeHtml(Array.isArray(args.bcc) ? args.bcc.join(', ') : String(args.bcc))}`);
         if (args.subject) p.push(`主题: ${escapeHtml(args.subject)}`);
         if (args.body) p.push(`正文: <div class="confirm-body-preview">${escapeHtml(String(args.body))}</div>`);
         if (args.in_reply_to_id) p.push(`回复邮件ID: ${args.in_reply_to_id}`);
+        if (args.forward_attachment_ids && Array.isArray(args.forward_attachment_ids) && args.forward_attachment_ids.length) {
+            p.push(`附带转发附件ID: ${escapeHtml(args.forward_attachment_ids.join(', '))}`);
+        }
         if (name === 'update_email_analysis') {
             const fields = [
                 ['relevance', '相关度', v => v + '%'], ['priority', '优先级', v => 'P' + v],
@@ -681,6 +816,8 @@ const AiChat = {
             if (args.imap_host) p.push(`IMAP: ${escapeHtml(args.imap_host)}${args.imap_port ? ':' + args.imap_port : ''}${args.imap_ssl ? ' (' + escapeHtml(args.imap_ssl) + ')' : ''}`);
             if (args.smtp_host) p.push(`SMTP: ${escapeHtml(args.smtp_host)}${args.smtp_port ? ':' + args.smtp_port : ''}${args.smtp_ssl ? ' (' + escapeHtml(args.smtp_ssl) + ')' : ''}`);
             if (args.username) p.push(`用户名: ${escapeHtml(args.username)}`);
+            if (args.signature_text !== undefined) p.push(`发件签名: ${args.signature_text === '' ? '(清除)' : escapeHtml(args.signature_text)}`);
+            if (args.signature_enabled !== undefined) p.push(`启用签名: ${args.signature_enabled ? '是' : '否'}`);
             if (args.enabled !== undefined) p.push(`启用: ${args.enabled ? '是' : '否'}`);
             if (!args.imap_host && args.email && name === 'add_mail_account') p.push('<span class="mail-hint">服务器参数将按邮箱域名预设自动填充</span>');
         }

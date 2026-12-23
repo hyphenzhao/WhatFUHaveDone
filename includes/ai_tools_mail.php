@@ -20,14 +20,38 @@ function ai_tools_mail_definitions(): array {
         // ===== MAIL =====
         [
             'name' => 'list_mail_accounts',
-            'description' => '列出用户已配置的邮箱账户及同步状态。',
+            'description' => '列出用户已配置的邮箱账户、同步状态与发件签名设置。',
             'parameters' => ['type' => 'object', 'properties' => []],
             'requires_confirmation' => false,
             'handler' => 'handle_list_mail_accounts',
         ],
         [
+            'name' => 'list_mail_folders',
+            'description' => '列出邮箱账户的文件夹树（含各文件夹邮件数、未读数和类型）。',
+            'parameters' => [
+                'type' => 'object',
+                'properties' => [
+                    'account_id' => ['type' => 'integer', 'description' => '限定邮箱账户ID（可选，省略返回全部账户）'],
+                ],
+            ],
+            'requires_confirmation' => false,
+            'handler' => 'handle_list_mail_folders',
+        ],
+        [
+            'name' => 'get_daily_emails',
+            'description' => '获取某日的邮件列表（与首页“今日邮件”一致：未读邮件归入今天，已读邮件固定在阅读当天，按 AI 优先级和相关度排序）。',
+            'parameters' => [
+                'type' => 'object',
+                'properties' => [
+                    'date' => ['type' => 'string', 'description' => '日期 YYYY-MM-DD（默认今天）'],
+                ],
+            ],
+            'requires_confirmation' => false,
+            'handler' => 'handle_get_daily_emails',
+        ],
+        [
             'name' => 'search_emails',
-            'description' => '搜索已同步的邮件（默认排除垃圾箱/已删除）。可按日期范围、关键词、账户、文件夹类型、未读、含附件过滤。返回摘要列表（含已有的 AI 分析简报）。要读全文请再调用 get_email。',
+            'description' => '搜索已同步的邮件（默认排除垃圾箱/已删除）。可按日期范围、关键词、账户、文件夹、未读、星标、高亮、含附件过滤。返回摘要列表（含已有的 AI 分析简报）。要读全文请再调用 get_email。',
             'parameters' => [
                 'type' => 'object',
                 'properties' => [
@@ -35,8 +59,10 @@ function ai_tools_mail_definitions(): array {
                     'date_to' => ['type' => 'string', 'description' => '结束日期 YYYY-MM-DD（可选，默认同 date_from）'],
                     'query' => ['type' => 'string', 'description' => '关键词，匹配主题/发件人/摘要（可选）'],
                     'account_id' => ['type' => 'integer', 'description' => '限定邮箱账户ID（可选）'],
+                    'folder_id' => ['type' => 'integer', 'description' => '限定文件夹ID（可选，可用 list_mail_folders 查询）'],
                     'folder_kind' => ['type' => 'string', 'description' => '文件夹类型: inbox/sent/drafts/archive/other/junk/trash（可选）'],
                     'unread_only' => ['type' => 'boolean', 'description' => '仅未读'],
+                    'flagged_only' => ['type' => 'boolean', 'description' => '仅星标'],
                     'highlighted_only' => ['type' => 'boolean', 'description' => '仅正文里划过高亮句子的邮件——用户说"我划线/高亮的那些"时用这个'],
                     'has_attachments' => ['type' => 'boolean', 'description' => '仅含附件'],
                     'limit' => ['type' => 'integer', 'description' => '最多返回条数，默认 30，上限 50'],
@@ -153,10 +179,13 @@ function ai_tools_mail_definitions(): array {
         ],
         [
             'name' => 'clear_text_highlights',
-            'description' => '清除某封邮件正文的全部文字高亮。',
+            'description' => '清除某封邮件正文的高亮。省略 highlight_id 清除该邮件全部高亮，传 highlight_id 仅删除单条高亮。',
             'parameters' => [
                 'type' => 'object',
-                'properties' => ['id' => ['type' => 'integer', 'description' => '邮件ID（必填）']],
+                'properties' => [
+                    'id' => ['type' => 'integer', 'description' => '邮件ID（必填）'],
+                    'highlight_id' => ['type' => 'integer', 'description' => '要删除的单条高亮ID（可选）'],
+                ],
                 'required' => ['id'],
             ],
             'requires_confirmation' => true,
@@ -203,17 +232,30 @@ function ai_tools_mail_definitions(): array {
             'handler' => 'handle_mark_email',
         ],
         [
+            'name' => 'delete_email',
+            'description' => '删除一封邮件（本地标记删除，并尽可能同步移至服务器回收站）。',
+            'parameters' => [
+                'type' => 'object',
+                'properties' => ['id' => ['type' => 'integer', 'description' => '邮件ID（必填）']],
+                'required' => ['id'],
+            ],
+            'requires_confirmation' => true,
+            'handler' => 'handle_delete_email',
+        ],
+        [
             'name' => 'send_email',
-            'description' => '通过用户的邮箱账户发送邮件（或回复某封邮件）。发送前必须先向用户展示完整草稿。',
+            'description' => '通过用户的邮箱账户发送邮件（或回复/转发某封邮件）。发送前必须先向用户展示完整草稿。',
             'parameters' => [
                 'type' => 'object',
                 'properties' => [
                     'account_id' => ['type' => 'integer', 'description' => '发件账户ID（必填，可用 list_mail_accounts 查询；回复时通常用原邮件的 account_id）'],
                     'to' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '收件人邮箱列表（必填）'],
                     'cc' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '抄送列表（可选）'],
+                    'bcc' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '密送列表（可选）'],
                     'subject' => ['type' => 'string', 'description' => '主题（必填）'],
                     'body' => ['type' => 'string', 'description' => '纯文本正文（必填）'],
                     'in_reply_to_id' => ['type' => 'integer', 'description' => '若为回复，填原邮件ID（可选）'],
+                    'forward_attachment_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => '附带转发的已有附件ID列表（可选）'],
                 ],
                 'required' => ['account_id', 'to', 'subject', 'body'],
             ],
@@ -223,7 +265,7 @@ function ai_tools_mail_definitions(): array {
         // ===== MAIL ACCOUNT SETUP =====
         [
             'name' => 'get_mail_presets',
-            'description' => '列出内置的邮箱服务商预设（QQ/163/126/Gmail/Outlook/腾讯企业邮/iCloud/新浪）及其 IMAP/SMTP 参数与授权码提示。',
+            'description' => '列出内置的邮箱服务商预设（QQ/163/126/Gmail/Outlook/腾讯企业邮/iCloud/新浪/上海交大）及其 IMAP/SMTP 参数与授权码提示。',
             'parameters' => ['type' => 'object', 'properties' => []],
             'requires_confirmation' => false,
             'handler' => 'handle_get_mail_presets',
@@ -236,7 +278,7 @@ function ai_tools_mail_definitions(): array {
                 'properties' => [
                     'email' => ['type' => 'string', 'description' => '邮箱地址（必填）'],
                     'name' => ['type' => 'string', 'description' => '显示名称，如"工作邮箱"（可选）'],
-                    'preset' => ['type' => 'string', 'description' => '预设键: qq/163/126/gmail/outlook/exmail/icloud/sina（可选，默认按域名推断）'],
+                    'preset' => ['type' => 'string', 'description' => '预设键: qq/163/126/gmail/outlook/exmail/icloud/sina/sjtu（可选，默认按域名推断）'],
                     'imap_host' => ['type' => 'string', 'description' => 'IMAP 服务器（无预设时必填）'],
                     'imap_port' => ['type' => 'integer', 'description' => 'IMAP 端口，默认 993'],
                     'imap_ssl' => ['type' => 'string', 'description' => 'ssl / tls / none，默认 ssl'],
@@ -244,6 +286,8 @@ function ai_tools_mail_definitions(): array {
                     'smtp_port' => ['type' => 'integer', 'description' => 'SMTP 端口，默认 465（tls 时 587）'],
                     'smtp_ssl' => ['type' => 'string', 'description' => 'ssl / tls / none'],
                     'username' => ['type' => 'string', 'description' => '登录用户名，默认同邮箱地址'],
+                    'signature_text' => ['type' => 'string', 'description' => '发件签名文本（可选）'],
+                    'signature_enabled' => ['type' => 'boolean', 'description' => '是否启用发件签名，默认 true'],
                     'validate_cert' => ['type' => 'boolean', 'description' => '是否校验服务器证书，默认 true'],
                     'sync_all_folders' => ['type' => 'boolean', 'description' => '是否同步所有文件夹，默认 true'],
                 ],
@@ -254,7 +298,7 @@ function ai_tools_mail_definitions(): array {
         ],
         [
             'name' => 'update_mail_account',
-            'description' => '修改已有邮箱账户的参数（服务器、端口、加密、显示名、启用状态等）。如需更换密码/授权码，用户会在确认卡片中输入，不要在对话中询问。',
+            'description' => '修改已有邮箱账户的参数（服务器、端口、加密、显示名、签名、启用状态等）。如需更换密码/授权码，用户会在确认卡片中输入，不要在对话中询问。',
             'parameters' => [
                 'type' => 'object',
                 'properties' => [
@@ -263,6 +307,8 @@ function ai_tools_mail_definitions(): array {
                     'imap_host' => ['type' => 'string'], 'imap_port' => ['type' => 'integer'], 'imap_ssl' => ['type' => 'string'],
                     'smtp_host' => ['type' => 'string'], 'smtp_port' => ['type' => 'integer'], 'smtp_ssl' => ['type' => 'string'],
                     'username' => ['type' => 'string'],
+                    'signature_text' => ['type' => 'string', 'description' => '发件签名文本'],
+                    'signature_enabled' => ['type' => 'boolean', 'description' => '是否启用发件签名'],
                     'enabled' => ['type' => 'boolean'], 'validate_cert' => ['type' => 'boolean'], 'sync_all_folders' => ['type' => 'boolean'],
                     'change_password' => ['type' => 'boolean', 'description' => '为 true 时确认卡片会显示密码框让用户输入新授权码'],
                 ],
@@ -441,11 +487,59 @@ function mail_context_block(PDO $db, int $uid, int $messageId): string {
 // ===== handlers =====
 
 function handle_list_mail_accounts(PDO $db, array $args): array {
-    $st = $db->prepare('SELECT id, name, email, enabled, last_sync_at, last_error FROM mail_accounts WHERE user_id = ? ORDER BY sort, id');
+    $st = $db->prepare('SELECT id, name, email, smtp_host, signature_text, signature_enabled, sync_all_folders, enabled, last_sync_at, last_error FROM mail_accounts WHERE user_id = ? ORDER BY sort, id');
     $st->execute([current_user_id()]);
     $rows = $st->fetchAll();
-    foreach ($rows as &$r) { $r['id'] = (int)$r['id']; $r['enabled'] = (int)$r['enabled']; }
+    foreach ($rows as &$r) {
+        $r['id'] = (int)$r['id'];
+        $r['enabled'] = (int)$r['enabled'];
+        $r['signature_enabled'] = (int)$r['signature_enabled'];
+        $r['sync_all_folders'] = (int)$r['sync_all_folders'];
+    }
     return $rows;
+}
+
+function handle_list_mail_folders(PDO $db, array $args): array {
+    $uid = current_user_id();
+    $accId = (int)($args['account_id'] ?? 0);
+    $st = $db->prepare('SELECT id, name, email, enabled FROM mail_accounts WHERE user_id = ? ' . ($accId ? 'AND id = ? ' : '') . 'ORDER BY sort, id');
+    $st->execute($accId ? [$uid, $accId] : [$uid]);
+    $tree = [];
+    $fs = $db->prepare('SELECT id, path, display_name, kind, message_count, unread_count, backfill_done, last_synced_at FROM mail_folders WHERE account_id = ? ORDER BY sort, id');
+    foreach ($st->fetchAll() as $a) {
+        $fs->execute([(int)$a['id']]);
+        $folders = $fs->fetchAll();
+        foreach ($folders as &$f) {
+            foreach (['id', 'message_count', 'unread_count', 'backfill_done'] as $k) $f[$k] = (int)$f[$k];
+        }
+        unset($f);
+        usort($folders, fn($x, $y) => mail_kind_order($x['kind']) <=> mail_kind_order($y['kind']) ?: strcmp($x['display_name'], $y['display_name']));
+        $tree[] = ['account_id' => (int)$a['id'], 'name' => $a['name'], 'email' => $a['email'], 'folders' => $folders];
+    }
+    return $tree;
+}
+
+function handle_get_daily_emails(PDO $db, array $args): array {
+    $uid = current_user_id();
+    $date = validate_date((string)($args['date'] ?? '')) ? (string)$args['date'] : today();
+    $st = $db->prepare("SELECT m.id, m.account_id, m.folder_id, f.kind AS folder_kind, m.from_name, m.from_email, m.subject, m.msg_date,
+                               m.is_seen, m.read_at, m.is_flagged, m.is_highlighted, m.is_answered, m.has_attachments, m.snippet, m.size,
+                               a.brief_title, a.summary, a.priority, a.relevance, a.category, a.needs_reply, a.status AS analysis_status
+                        FROM mail_messages m
+                        JOIN mail_folders f ON f.id = m.folder_id
+                        LEFT JOIN mail_analysis a ON a.message_id = m.id
+                        WHERE m.user_id = ? AND m.is_deleted = 0 AND f.kind IN ('inbox','other','archive')
+                          AND " . mail_day_condition('m') . "
+                        ORDER BY (a.id IS NULL) ASC, m.is_seen ASC, ((6 - COALESCE(a.priority, 3)) * 20 + COALESCE(a.relevance, 0)) DESC, m.msg_date DESC
+                        LIMIT 100");
+    $st->execute([$uid, $date, $date]);
+    $items = array_map('mail_row_public', $st->fetchAll());
+    $unread = 0; $analyzed = 0;
+    foreach ($items as $it) {
+        if (!$it['is_seen']) $unread++;
+        if ($it['analysis'] && $it['analysis']['status'] === 'ok') $analyzed++;
+    }
+    return ['date' => $date, 'total' => count($items), 'unread' => $unread, 'analyzed' => $analyzed, 'items' => $items];
 }
 
 function handle_search_emails(PDO $db, array $args): array {
@@ -458,8 +552,10 @@ function handle_search_emails(PDO $db, array $args): array {
     }
     if (!empty($args['query'])) $filters['q'] = $args['query'];
     if (!empty($args['account_id'])) $filters['account_id'] = (int)$args['account_id'];
+    if (!empty($args['folder_id'])) $filters['folder_id'] = (int)$args['folder_id'];
     if (!empty($args['folder_kind'])) $filters['kind'] = $args['folder_kind'];
     if (!empty($args['unread_only'])) $filters['unread'] = 1;
+    if (!empty($args['flagged_only'])) $filters['flagged'] = 1;
     if (!empty($args['highlighted_only'])) $filters['highlighted'] = 1;
     if (!empty($args['has_attachments'])) $filters['has_attachments'] = 1;
     $limit = max(1, min(50, (int)($args['limit'] ?? 30)));
@@ -592,13 +688,19 @@ function handle_list_text_highlights(PDO $db, array $args): array {
 function handle_clear_text_highlights(PDO $db, array $args): array {
     $uid = current_user_id();
     $id = (int)($args['id'] ?? 0);
+    $hid = (int)($args['highlight_id'] ?? 0);
     $own = $db->prepare('SELECT 1 FROM mail_messages WHERE id = ? AND user_id = ?');
     $own->execute([$id, $uid]);
     if (!$own->fetchColumn()) return ['error' => '邮件不存在'];
-    $st = $db->prepare('DELETE FROM mail_highlights WHERE message_id = ? AND user_id = ?');
-    $st->execute([$id, $uid]);
+    if ($hid > 0) {
+        $st = $db->prepare('DELETE FROM mail_highlights WHERE id = ? AND message_id = ? AND user_id = ?');
+        $st->execute([$hid, $id, $uid]);
+    } else {
+        $st = $db->prepare('DELETE FROM mail_highlights WHERE message_id = ? AND user_id = ?');
+        $st->execute([$id, $uid]);
+    }
     mail_sync_highlight_flag($db, $uid, $id);
-    return ['ok' => true, 'removed' => $st->rowCount(), '_notice' => '🖍 已清除全部高亮',
+    return ['ok' => true, 'removed' => $st->rowCount(), '_notice' => $hid > 0 ? '🖍 已取消该条高亮' : '🖍 已清除全部高亮',
             '_action' => ['type' => 'refresh_mail', 'id' => $id]];
 }
 
@@ -749,13 +851,44 @@ function mail_push_flags_best_effort(PDO $db, int $uid, array $m, array $flags):
     } catch (Throwable $e) { /* best effort */ }
 }
 
+function handle_delete_email(PDO $db, array $args): array {
+    $uid = current_user_id();
+    $id = (int)($args['id'] ?? 0);
+    $m = mail_get_message_full($db, $uid, $id);
+    if (!$m) return ['error' => '邮件不存在'];
+    $db->prepare('UPDATE mail_messages SET is_deleted = 1 WHERE id = ? AND user_id = ?')->execute([$id, $uid]);
+    mail_refresh_folder_unread($db, $m['folder_id']);
+    $moved = 0;
+    if (ImapProvider::available() && $m['folder_kind'] !== 'trash') {
+        try {
+            $account = mail_get_account($db, $uid, $m['account_id']);
+            if ($account) {
+                $account['password'] = crypto_decrypt((string)$account['password_enc']);
+                $tf = $db->prepare("SELECT path FROM mail_folders WHERE account_id = ? AND kind = 'trash' ORDER BY sort LIMIT 1");
+                $tf->execute([$m['account_id']]);
+                $trash = $tf->fetchColumn();
+                if ($trash) {
+                    $p = mail_provider_for($account);
+                    $p->connect($account);
+                    $p->moveTo($m['folder_path'], (int)$m['uid'], (string)$trash);
+                    $p->close();
+                    $moved = 1;
+                }
+            }
+        } catch (Throwable $e) { /* best effort */ }
+    }
+    return ['deleted' => true, 'id' => $id, 'subject' => $m['subject'], 'moved_to_trash' => $moved,
+            '_notice' => '🗑️ 已删除邮件：' . mb_substr((string)$m['subject'], 0, 30, 'UTF-8')];
+}
+
 function handle_send_email(PDO $db, array $args): array {
     try {
         $res = mail_send_message($db, current_user_id(), [
             'account_id' => (int)($args['account_id'] ?? 0),
-            'to' => $args['to'] ?? [], 'cc' => $args['cc'] ?? [],
+            'to' => $args['to'] ?? [], 'cc' => $args['cc'] ?? [], 'bcc' => $args['bcc'] ?? [],
             'subject' => (string)($args['subject'] ?? ''), 'body' => (string)($args['body'] ?? ''),
             'in_reply_to_id' => (int)($args['in_reply_to_id'] ?? 0),
+            'forward_attachment_ids' => $args['forward_attachment_ids'] ?? [],
         ]);
     } catch (Throwable $e) {
         return ['error' => $e->getMessage()];

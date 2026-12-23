@@ -13,6 +13,7 @@ final class ExternalReader {
             'worklog' => $s('work','work_logs r JOIN tasks t ON t.id=r.task_id','t.user_id','t.name','r.log_date','r.duration',"CONCAT('task:',r.task_id) AS task_ref,r.duration"),
             'note' => $s('work','worklog_notes r JOIN work_logs w ON w.id=r.worklog_id JOIN tasks t ON t.id=w.task_id','t.user_id','t.name','w.log_date','r.content',"CONCAT('task:',w.task_id) AS task_ref,CONCAT('worklog:',r.worklog_id) AS worklog_ref,r.created_at"),
             'plan' => $s('work','plans r JOIN tasks t ON t.id=r.task_id','t.user_id','t.name','r.planned_date',"''","CONCAT('task:',r.task_id) AS task_ref,r.plan_time,r.plan_end_time,r.is_completed,r.completed_at"),
+            'diary' => $s('work','work_diary_entries r','r.user_id',"CONCAT('日记 ',r.entry_date)",'r.entry_date','r.content','r.version,r.created_at,r.updated_at'),
             'result' => $s('work','results r','r.user_id','r.name','r.updated_at',"''",'r.quantity,r.level,r.archived'),
             'result_log' => $s('work','result_logs r JOIN tasks t ON t.id=r.task_id JOIN results z ON z.id=r.result_id AND z.user_id=t.user_id','t.user_id','z.name','r.log_date',"''","CONCAT('task:',r.task_id) AS task_ref,CONCAT('result:',r.result_id) AS result_ref"),
             'tag' => $s('work','tags r','r.user_id','r.name','r.updated_at',"''",'r.archived'),
@@ -131,7 +132,7 @@ final class ExternalReader {
         $range = ['date_from'=>$from,'date_to'=>$to,'limit'=>4];
         if ($this->allowed('work')) {
             $out['active_tasks']=$this->search(['kind'=>'task','limit'=>6,'archived'=>0],true,"r.stage IN ('in_progress','stage_complete')",'r.priority DESC,r.id DESC');
-            foreach (['worklog','note','plan','result_log'] as $kind) $out[$kind]=$this->search(['kind'=>$kind]+$range,true);
+            foreach (['worklog','note','plan','diary','result_log'] as $kind) $out[$kind]=$this->search(['kind'=>$kind]+$range,true);
             $out['work_totals']=$this->query('SELECT COUNT(*) AS task_days,COUNT(DISTINCT w.task_id) AS tasks FROM work_logs w JOIN tasks t ON t.id=w.task_id WHERE t.user_id=? AND w.log_date BETWEEN ? AND ?',[$this->uid,$from,$to])[0];
         }
         if ($this->allowed('mail')) {

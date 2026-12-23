@@ -1,0 +1,100 @@
+<?php
+/**
+ * Shared Weather helpers — used by api/weather.php and AI weather tools.
+ */
+
+function get_server_location(PDO $db): array {
+    $stmt = $db->query("SELECT data_json FROM weather_cache WHERE date = '2000-01-01' AND city = '__location__'");
+    $row = $stmt->fetch();
+    if ($row) {
+        $cached = json_decode($row['data_json'], true);
+        if ($cached && !empty($cached['lat'])) return $cached;
+    }
+    return ['lat' => 39.9042, 'lon' => 116.4074, 'city' => 'Beijing', 'ts' => time()];
+}
+
+function save_server_location(PDO $db, array $loc): void {
+    $db->prepare("INSERT INTO weather_cache (date, city, data_json) VALUES ('2000-01-01', '__location__', ?)
+        ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)")
+       ->execute([json_encode($loc, JSON_UNESCAPED_UNICODE)]);
+}
+
+function weather_meta(int $code): array {
+    $map = [
+        0 => ['☀️', '晴', '#4facfe,#00f2fe'],
+        1 => ['🌤️', '少云', '#87CEEB,#E0F7FA'],
+        2 => ['⛅', '多云', '#B0BEC5,#ECEFF1'],
+        3 => ['☁️', '阴', '#90A4AE,#CFD8DC'],
+        45 => ['🌫️', '雾', '#B0BEC5,#E0E0E0'],
+        48 => ['🌫️', '霜雾', '#B0BEC5,#E0E0E0'],
+        51 => ['🌦️', '小雨', '#5C6BC0,#90CAF9'],
+        53 => ['🌧️', '中雨', '#3949AB,#64B5F6'],
+        55 => ['🌧️', '大雨', '#1A237E,#42A5F5'],
+        61 => ['🌧️', '小雨', '#5C6BC0,#90CAF9'],
+        63 => ['🌧️', '中雨', '#3949AB,#64B5F6'],
+        65 => ['🌧️', '大雨', '#1A237E,#42A5F5'],
+        71 => ['❄️', '小雪', '#E3F2FD,#FFFFFF'],
+        73 => ['❄️', '中雪', '#BBDEFB,#FFFFFF'],
+        75 => ['❄️', '大雪', '#90CAF9,#FFFFFF'],
+        77 => ['🌨️', '雪粒', '#E3F2FD,#FFFFFF'],
+        80 => ['🌦️', '阵雨', '#5C6BC0,#90CAF9'],
+        81 => ['🌧️', '大雨', '#3949AB,#64B5F6'],
+        82 => ['⛈️', '暴风雨', '#311B92,#7E57C2'],
+        85 => ['🌨️', '小阵雪', '#E3F2FD,#FFFFFF'],
+        86 => ['🌨️', '大阵雪', '#BBDEFB,#FFFFFF'],
+        95 => ['⛈️', '雷暴', '#311B92,#7E57C2'],
+        96 => ['⛈️', '雷暴+冰雹', '#1A1A40,#4A148C'],
+        99 => ['⛈️', '强雷暴', '#1A1A40,#4A148C'],
+    ];
+    return $map[$code] ?? ['🌈', '未知', '#B0BEC5,#ECEFF1'];
+}
+
+function fetch_weather(float $lat, float $lon, string $date, string $city = ''): array {
+    $url = "https://api.open-meteo.com/v1/forecast?latitude={$lat}&longitude={$lon}"
+         . "&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_sum,windspeed_10m_max"
+         . "&hourly=relative_humidity_2m"
+         . "&timezone=Asia/Shanghai&start_date={$date}&end_date={$date}";
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_CONNECTTIMEOUT => 5,
+    ]);
+    $resp = curl_exec($ch);
+    $http = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($http !== 200 || !$resp) throw new Exception("Weather API failed (HTTP $http)");
+
+    $data = json_decode($resp, true);
+    $daily = $data['daily'] ?? [];
+
+    $code = (int)($daily['weathercode'][0] ?? 0);
+    $meta = weather_meta($code);
+
+    $humidityHours = $data['hourly']['relative_humidity_2m'] ?? [];
+    $humidityHours = array_filter($humidityHours, fn($v) => $v !== null);
+    $humidity = !empty($humidityHours) ? (int)max($humidityHours) : 0;
+
+    return [
+        'date' => $date,
+        'city' => $city,
+        'timezone' => $data['timezone'] ?? 'Asia/Shanghai',
+        'code' => $code,
+        'emoji' => $meta[0],
+        'desc' => $meta[1],
+        'gradient' => $meta[2],
+        'temp_max' => (float)($daily['temperature_2m_max'][0] ?? 0),
+        'temp_min' => (float)($daily['temperature_2m_min'][0] ?? 0),
+        'humidity' => $humidity,
+        'wind' => (float)($daily['windspeed_10m_max'][0] ?? 0),
+        'rain' => (float)($daily['precipitation_sum'][0] ?? 0),
+    ];
+}
+
+function weather_cache_save(PDO $db, string $date, string $city, array $weather): void {
+    $db->prepare('INSERT INTO weather_cache (date, city, data_json) VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)')
+       ->execute([$date, $city, json_encode($weather, JSON_UNESCAPED_UNICODE)]);
+}

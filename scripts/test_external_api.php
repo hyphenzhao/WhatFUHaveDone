@@ -24,6 +24,7 @@ try {
     $work=insertRow('work_logs',['task_id'=>$task,'log_date'=>$today,'duration'=>'2h']);
     $note=insertRow('worklog_notes',['worklog_id'=>$work,'content'=>'实验记录']);
     insertRow('plans',['task_id'=>$task,'planned_date'=>$today,'plan_time'=>'09:00','plan_end_time'=>'10:00']);
+    insertRow('work_diary_entries',['user_id'=>$uid,'entry_date'=>$today,'content'=>'外部只读日记测试','client_token'=>'ext-diary-token-0001']);
     $result=insertRow('results',['user_id'=>$uid,'name'=>'实验结果']);
     insertRow('result_logs',['task_id'=>$task,'result_id'=>$result,'log_date'=>$today]);
     insertRow('task_results',['task_id'=>$task,'result_id'=>$result]);
